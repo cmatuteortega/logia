@@ -1,0 +1,13 @@
+{
+  "appId": "com.ailelog.recepcion",
+  "appName": "ailelog",
+  "webDir": "dist",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

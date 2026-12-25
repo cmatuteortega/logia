@@ -1,5 +1,9 @@
 const MODEL = 'gemini-flash-latest';
 
+// Empty on the web (same origin). The Android build has no server of its own, so it
+// points at the deployed function. This is a public URL — never put the key here.
+const API_BASE = import.meta.env.VITE_API_BASE ?? '';
+
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 type Schema = Record<string, unknown>;
@@ -7,7 +11,7 @@ type Schema = Record<string, unknown>;
 export class GeminiUnavailable extends Error {}
 
 async function generate(parts: Part[], schema?: Schema, system?: string): Promise<string> {
-  const res = await fetch('/api/gemini', {
+  const res = await fetch(`${API_BASE}/api/gemini`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({

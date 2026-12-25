@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 const MD = {
   surface: '#f4fbf8',
@@ -64,10 +65,12 @@ function NavBar({ dark }: { dark: boolean }) {
 
 /**
  * On a phone the frame fills the viewport and the bezel is dropped; on a desktop
- * canvas it renders as the 412x892 device the prototype was designed in.
+ * canvas it renders as the 412x892 device the prototype was designed in. Inside the
+ * Android app the system draws its own bars, so the mock ones become safe-area gaps.
  */
 export default function AndroidDevice({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
-  const framed = typeof window !== 'undefined' && window.matchMedia('(min-width: 520px)').matches;
+  const native = Capacitor.isNativePlatform();
+  const framed = !native && typeof window !== 'undefined' && window.matchMedia('(min-width: 520px)').matches;
   return (
     <div
       data-om-starter="android-frame"
@@ -84,9 +87,9 @@ export default function AndroidDevice({ children, dark = false }: { children: Re
         boxSizing: 'border-box',
       }}
     >
-      <StatusBar dark={dark} />
+      {native ? <div style={{ height: 'env(safe-area-inset-top)', flexShrink: 0 }} /> : <StatusBar dark={dark} />}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>{children}</div>
-      <NavBar dark={dark} />
+      {native ? <div style={{ height: 'env(safe-area-inset-bottom)', flexShrink: 0 }} /> : <NavBar dark={dark} />}
     </div>
   );
 }

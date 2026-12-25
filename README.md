@@ -36,6 +36,15 @@ deliberately not `VITE_`-prefixed, so it is only ever read server-side by the
 `api/gemini` function and never enters the client bundle. Without it the app still
 runs, but every AI call falls back to fixture data.
 
+## Android APK
+
+`.github/workflows/android.yml` wraps the web build with Capacitor and uploads a debug
+APK as the `ailelog-apk` artifact of each run. The app calls the deployed function at
+`VITE_API_BASE`, so the Gemini key never ships inside the APK.
+
+Debug builds are signed with a throwaway key per run: uninstall the previous one before
+installing a newer APK.
+
 ## Layout
 
 | Path | What |

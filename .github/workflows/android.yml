@@ -1,0 +1,37 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, claude/ecstatic-noether-tuebkt]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_BASE: https://logia-gilt.vercel.app
+      - run: npx cap sync android
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ailelog-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
