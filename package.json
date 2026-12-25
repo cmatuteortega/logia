@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:landing": "vite --config landing/vite.config.ts",
     "build": "tsc -b && vite build",
+    "build:landing": "tsc -b && vite build --config landing/vite.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"
   },

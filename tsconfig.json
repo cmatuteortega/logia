@@ -23,6 +23,7 @@
   },
   "include": [
     "src",
+    "landing",
     "server",
     "api",
     "vite.config.ts"

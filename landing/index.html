@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c4a2e" />
+    <title>ailelog · Recepción de albaranes para almacenes</title>
+    <meta name="description" content="Fotografía el albarán, escanea cada producto y detecta lo que falta antes de que se vaya el camión." />
+    <meta property="og:title" content="El albarán dice 24 cajas. Han llegado 22." />
+    <meta property="og:description" content="La app Android que compara lo que firmas con lo que recibes." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./landing.css" />
+  </head>
+  <body>
+    <header class="band">
+      <nav aria-label="Principal">
+        <a class="logo" href="#inicio"><img src="/favicon.svg" alt="" width="32" height="32" />ailelog</a>
+        <a class="link" href="#como">Cómo funciona</a>
+        <a class="link" href="#preguntas">Preguntas</a>
+        <a class="btn small" href="#demo">Pedir demo</a>
+      </nav>
+    </header>
+
+    <main id="inicio">
+      <section class="hero band">
+        <div class="wrap">
+          <div class="pitch">
+            <h1>El albarán dice 24&nbsp;cajas. Han llegado&nbsp;22.</h1>
+            <p>
+              ailelog lee el albarán con una foto y te ayuda a comprobar cada producto en el muelle. Lo que falta se ve
+              antes de que se vaya el camión.
+            </p>
+            <a class="btn" href="#demo">Pedir una demo</a>
+            <small>App para Android. Los datos de las imágenes son de ejemplo.</small>
+          </div>
+          <div class="scene">
+            <div class="paper" aria-hidden="true">
+              <b>Frutas Beltrán S.L.</b>
+              <span>Albarán ALB-2026-12480</span>
+              <table>
+                <tr><th>Cajas</th><th>Producto</th></tr>
+                <tr><td>18</td><td>Plátano Canario IGP</td></tr>
+                <tr><td>30</td><td>Naranja Navelina 8 kg</td></tr>
+                <tr class="hit"><td>24</td><td>Aguacate Hass cal. 16</td></tr>
+                <tr><td>12</td><td>Mango Kent</td></tr>
+                <tr><td>6</td><td>Lima ácida 5 kg</td></tr>
+              </table>
+              <span class="sign">Recibí conforme</span>
+            </div>
+            <div class="phone">
+              <img src="./img/cantidad.webp" width="824" height="1720" alt="Pantalla de ailelog: 22 cajas recibidas de aguacate Hass y el aviso «Faltan 2 cajas frente al albarán»" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band why">
+        <div class="wrap">
+          <h2>Una firma en el muelle da por bueno todo el palé</h2>
+          <p>
+            Con el conductor esperando, se cuenta por encima y se firma. La diferencia aparece días después, al preparar
+            un pedido, y ya no hay foto ni nadie que la recuerde.
+          </p>
+        </div>
+      </section>
+
+      <section class="band" id="como">
+        <div class="wrap">
+          <h2>Del papel al palé comprobado</h2>
+          <ol class="steps">
+            <li>
+              <div class="crop"><img src="./img/lineas.webp" width="824" height="1720" loading="lazy" alt="Lista de productos leídos del albarán, con una incidencia marcada" /></div>
+              <h3>Fotografía el albarán</h3>
+              <p>La IA saca el proveedor y todas las líneas de producto. Nadie teclea la lista.</p>
+            </li>
+            <li>
+              <div class="crop"><img src="./img/cantidad.webp" width="824" height="1720" loading="lazy" alt="Ficha de aguacate Hass con EAN, lote, caducidad y cantidad recibida" /></div>
+              <h3>Escanea y cuenta</h3>
+              <p>La etiqueta aporta EAN, lote y caducidad. Tú confirmas las cajas que hay de verdad.</p>
+            </li>
+            <li>
+              <div class="crop"><img src="./img/caducidades.webp" width="824" height="1720" loading="lazy" alt="Lista de lotes con caducidad corta, ordenados por días restantes" /></div>
+              <h3>Revisa lo que no cuadra</h3>
+              <p>Las diferencias de cantidad y las caducidades cortas quedan en una lista aparte.</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="band damage">
+        <div class="wrap">
+          <div>
+            <h2>Las roturas, con motivo y foto</h2>
+            <p>
+              Una caja aplastada en la balda no es lo mismo que una que llega rota en el camión. ailelog separa los dos
+              casos para que quede claro a quién se imputa.
+            </p>
+            <ul>
+              <li>Origen: almacén o transportista</li>
+              <li>Motivo, cajas afectadas y observaciones</li>
+              <li>Pendiente de aprobación por el responsable</li>
+            </ul>
+          </div>
+          <div class="phone"><img src="./img/rotura.webp" width="824" height="1720" loading="lazy" alt="Formulario para registrar una rotura de producto en balda" /></div>
+        </div>
+      </section>
+
+      <section class="band" id="preguntas">
+        <div class="wrap faq">
+          <h2>Preguntas</h2>
+          <div>
+            <details open>
+              <summary>¿Qué necesito para usarla?</summary>
+              <p>Un móvil Android con cámara. No hace falta un lector de códigos aparte.</p>
+            </details>
+            <details>
+              <summary>¿Y si la IA lee mal una línea?</summary>
+              <p>La lectura es el punto de partida. La cantidad recibida la confirma siempre una persona, producto a producto.</p>
+            </details>
+            <details>
+              <summary>¿Se conecta con mi programa de gestión?</summary>
+              <p>Todavía no hay una integración lista. Cuéntanos en la demo cuál usas y vemos qué haría falta.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="band demo" id="demo">
+        <div class="wrap">
+          <div>
+            <h2>Pruébala con uno de tus albaranes</h2>
+            <p>Déjanos tus datos y te escribimos para enseñarte ailelog con un caso de tu almacén.</p>
+          </div>
+          <form id="lead" action="/api/leads" method="post">
+            <label for="name">Nombre</label>
+            <input id="name" name="name" autocomplete="name" maxlength="120" required />
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" maxlength="200" required />
+            <label for="phone">Teléfono (opcional)</label>
+            <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" />
+            <label for="businessType">Tipo de negocio</label>
+            <select id="businessType" name="businessType" required>
+              <option value="">Elige una opción</option>
+              <option value="supermercado">Supermercado o tienda de alimentación</option>
+              <option value="especializada">Tienda especializada de fresco</option>
+              <option value="obrador">Obrador o productor</option>
+              <option value="distribuidor">Distribuidor de alimentación</option>
+            </select>
+            <label for="storeCount">Número de centros</label>
+            <select id="storeCount" name="storeCount" required>
+              <option value="">Elige una opción</option>
+              <option value="1">1</option>
+              <option value="2-3">2-3</option>
+              <option value="4-10">4-10</option>
+              <option value="10+">Más de 10</option>
+            </select>
+            <button class="btn" type="submit">Pedir una demo</button>
+            <p id="status" role="status">Usaremos estos datos solo para contactarte sobre la demo.</p>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="band">
+      <div class="wrap"><span class="logo">ailelog</span><span>Recepción de albaranes para almacenes de alimentación</span></div>
+    </footer>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

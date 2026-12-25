@@ -9,7 +9,7 @@ Implementation of the Claude Design handoff (`Recepcion Albaranes.dc.html`).
 React 18 + Vite + TypeScript, rendered against the shipped WorkspaceUI design system.
 
 > **Note:** this repository previously held the Logia landing page (Next.js +
-> Supabase). That project is preserved on the `landing-page-backup` branch.
+> Supabase). That project is preserved on the `cambios` branch.
 
 ## Running locally
 
@@ -28,13 +28,20 @@ and scans use fixture data.
 
 ## Deploying
 
-Vercel builds this as a Vite app (`vercel.json` pins the framework, build command and
-output directory, so no dashboard change is needed).
+| Output | Built by | Source |
+|---|---|---|
+| Android app (APK) | GitHub Actions | `src/`, `android/` |
+| Product landing page | Vercel | `landing/` |
+| `/api/gemini` (used by the APK), `/api/leads` (landing form) | Vercel functions | `api/` |
 
-**Set `GEMINI_API_KEY` in the Vercel project's environment variables.** It is
-deliberately not `VITE_`-prefixed, so it is only ever read server-side by the
-`api/gemini` function and never enters the client bundle. Without it the app still
-runs, but every AI call falls back to fixture data.
+The app itself is no longer published on the web; `npm run dev` still runs it in a
+browser for development. The landing runs with `npm run dev:landing`.
+
+Set these in the Vercel project's environment variables. They are server-side only:
+
+- `GEMINI_API_KEY`: without it, every AI call in the app falls back to fixture data.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: where demo requests are saved. Create
+  the table with `supabase/leads.sql`. Without them the form shows an error.
 
 ## Android APK
 
