@@ -1,4 +1,6 @@
-const MODEL = 'gemini-flash-latest';
+// `gemini-flash-latest` hung past the 60s function limit; the lite model answers in ~1s.
+const MODEL = 'gemini-flash-lite-latest';
+const TIMEOUT_MS = 20_000;
 
 // Empty on the web (same origin). The Android build has no server of its own, so it
 // points at the deployed function. This is a public URL — never put the key here.
@@ -10,7 +12,17 @@ type Schema = Record<string, unknown>;
 
 export class GeminiUnavailable extends Error {}
 
-async function generate(parts: Part[], schema?: Schema, system?: string): Promise<string> {
+/** Rejects after TIMEOUT_MS. A race, not only an abort signal: the native HTTP bridge
+ *  used in the Android build does not honour signals. */
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: number | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => reject(new GeminiUnavailable('Gemini timed out')), TIMEOUT_MS);
+  });
+  return Promise.race([work, limit]).finally(() => window.clearTimeout(timer));
+}
+
+async function request(parts: Part[], schema?: Schema, system?: string): Promise<string> {
   const res = await fetch(`${API_BASE}/api/gemini`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -32,6 +44,8 @@ async function generate(parts: Part[], schema?: Schema, system?: string): Promis
   if (typeof text !== 'string') throw new GeminiUnavailable('empty Gemini response');
   return text;
 }
+
+const generate = (parts: Part[], schema?: Schema, system?: string) => withTimeout(request(parts, schema, system));
 
 export async function generateJson<T>(parts: Part[], schema: Schema, system?: string): Promise<T> {
   const raw = await generate(parts, schema, system);

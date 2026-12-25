@@ -50,6 +50,8 @@ export default function App() {
 
   const [albaran, setAlbaran] = useState<Albaran>(ALBARAN);
   const [lineas, setLineas] = useState<LineaEstado[]>(freshLineas);
+  const [sample, setSample] = useState(true);
+  const [labelRead, setLabelRead] = useState<Record<number, boolean>>({});
   const [active, setActive] = useState(0);
   const [palets, setPalets] = useState(1);
   const [labelPhotos, setLabelPhotos] = useState<Record<number, string>>({});
@@ -95,6 +97,9 @@ export default function App() {
     setLineas(freshLineas());
     setAlbaran(ALBARAN);
     setLabelPhotos({});
+    setLabelRead({});
+    setSample(true);
+    setPalets(1);
     setFlag(false);
     openCamera('albaran');
   };
@@ -111,7 +116,9 @@ export default function App() {
 
     if (camMode === 'albaran') {
       const res = await scanAlbaran(photo);
+      setSample(res.source === 'fixture');
       setAlbaran(res.albaran);
+      setPalets(parseInt(res.albaran.palets, 10) || 1);
       setLineas(res.lineas.map((l) => ({ ...l, done: false, real: l.esperado })));
       setActive(0);
       await settle('lineas');
@@ -122,6 +129,7 @@ export default function App() {
       setLineas((ls) =>
         ls.map((l, i) => (i === active ? { ...l, ean: res.ean, lote: res.lote, cad: res.cad } : l)),
       );
+      setLabelRead((m) => ({ ...m, [active]: res.source === 'gemini' }));
       if (photo) setLabelPhotos((m) => ({ ...m, [active]: photo }));
       await settle('form');
       return;
@@ -144,15 +152,19 @@ export default function App() {
     setNotif(false);
     setMenu(false);
     setThinking(true);
+    const estado = (l: LineaEstado) =>
+      l.done ? `recibidas ${l.real} de ${l.esperado}` : `${l.esperado} previstas, sin escanear`;
     const context = [
-      `Albarán en curso: ${albaran.numero} de ${albaran.proveedor}, ${lineas.length} líneas, ${done} escaneadas, ${pend} pendientes.`,
+      `Albarán en curso: ${albaran.numero} de ${albaran.proveedor}, ${lineas.length} líneas, ${done} escaneadas, ${pend} pendientes.${sample ? ' Es un albarán de ejemplo.' : ''}`,
+      `Líneas del albarán en curso: ${lineas.map((l) => `${l.name} (${estado(l)}${l.lote ? `, lote ${l.lote}` : ''}${l.cad ? `, cad. ${l.cad}` : ''})`).join('; ')}.`,
+      'Otros datos del muelle (de ejemplo, no del albarán en curso):',
       `Discrepancias sin revisar: 2 (Aguacate Hass −2 en ALB-2026-12471, Lima ácida −1 en ALB-2026-12463).`,
       `Caducidades cortas: Mango Kent L-2258 en 4 días (12 cajas), Plátano Canario L-2251 en 6 días (18 cajas).`,
       `Roturas de la semana: 4, 3 imputadas a Logifrío y 1 a almacén; ALB-2026-12441 pendiente de aprobación.`,
       `Cola de subida sin cobertura: ${QUEUED_BASE + pendingCount()} recepciones.`,
     ].join('\n');
     const reply = await askAssistant(q, context, history);
-    setChat((c) => [...c, { role: 'ai', text: reply }]);
+    setChat((c) => [...c, reply]);
     setThinking(false);
   };
 
@@ -269,6 +281,8 @@ export default function App() {
             <Lineas
               albaran={albaran}
               lineas={lineas}
+              sample={sample}
+              onRetry={startRecepcion}
               flagged={flag}
               onBack={() => setScreen('landing')}
               onToggleFlag={() => {
@@ -304,6 +318,7 @@ export default function App() {
               total={lineas.length}
               palets={palets}
               flagged={flag}
+              labelRead={labelRead[active] ?? false}
               labelPhoto={labelPhotos[active] ?? null}
               onBack={() => setScreen('lineas')}
               onToggleFlag={() => {

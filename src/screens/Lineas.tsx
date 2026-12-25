@@ -7,6 +7,8 @@ import type { LineaEstado } from '../data/fixtures';
 type Props = {
   albaran: Albaran;
   lineas: LineaEstado[];
+  sample: boolean;
+  onRetry: () => void;
   flagged: boolean;
   onBack: () => void;
   onToggleFlag: () => void;
@@ -15,7 +17,7 @@ type Props = {
   onClose: () => void;
 };
 
-export default function Lineas({ albaran, lineas, flagged, onBack, onToggleFlag, onScan, onRotura, onClose }: Props) {
+export default function Lineas({ albaran, lineas, sample, onRetry, flagged, onBack, onToggleFlag, onScan, onRotura, onClose }: Props) {
   const done = lineas.filter((l) => l.done).length;
   const total = lineas.length;
   const pend = total - done;
@@ -47,6 +49,46 @@ export default function Lineas({ albaran, lineas, flagged, onBack, onToggleFlag,
       />
       <UI.Separator />
 
+      {sample && (
+        <div
+          style={{
+            margin: '14px 16px 0',
+            padding: '12px 14px',
+            borderRadius: 16,
+            background: 'oklch(0.577 0.245 27.325 / .1)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ font: '600 14px/1.2 var(--font-sans)', color: 'var(--destructive)' }}>Datos de ejemplo</div>
+            <div style={{ font: '400 13px/1.35 var(--font-sans)', color: 'var(--foreground)' }}>
+              No se ha leído tu albarán. Estas líneas no son reales.
+            </div>
+          </div>
+          <div
+            onClick={onRetry}
+            className="tap-wide"
+            style={{
+              height: 44,
+              padding: '0 14px',
+              borderRadius: 13,
+              background: 'var(--destructive)',
+              color: '#fff',
+              display: 'flex',
+              alignItems: 'center',
+              font: '600 13.5px var(--font-sans)',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            Repetir foto
+          </div>
+        </div>
+      )}
+
       <div style={{ padding: '14px 16px 10px', display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <div
@@ -57,7 +99,7 @@ export default function Lineas({ albaran, lineas, flagged, onBack, onToggleFlag,
               color: 'var(--muted-foreground)',
             }}
           >
-            Líneas leídas por la IA
+            {sample ? 'Líneas de ejemplo' : 'Líneas leídas por la IA'}
           </div>
           <div style={{ font: '500 12px/1 var(--font-mono)', color: 'var(--muted-foreground)' }}>
             {done} de {total} escaneadas
@@ -108,7 +150,7 @@ export default function Lineas({ albaran, lineas, flagged, onBack, onToggleFlag,
                   <UI.ItemTitle>{l.name}</UI.ItemTitle>
                   <UI.ItemDescription>
                     {l.done
-                      ? `${l.real} de ${l.esperado} ${l.unidad} · cad. ${l.cad}`
+                      ? `${l.real} de ${l.esperado} ${l.unidad}${l.cad ? ` · cad. ${l.cad}` : ''}`
                       : `${l.esperado} ${l.unidad} previstas`}
                   </UI.ItemDescription>
                 </UI.ItemContent>

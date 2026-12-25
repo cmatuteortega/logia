@@ -52,6 +52,9 @@ APK as the `ailelog-apk` artifact of each run. The app calls the deployed functi
 Debug builds are signed with a throwaway key per run: uninstall the previous one before
 installing a newer APK.
 
+The manual `Android smoke test` workflow installs the APK on an emulator and runs a real
+scan and chat against the deployed function.
+
 ## Layout
 
 | Path | What |

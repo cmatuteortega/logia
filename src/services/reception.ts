@@ -95,11 +95,12 @@ export async function scanAlbaran(photo: string | null): Promise<ScanAlbaranResu
     if (!lineas.length) return { albaran: FIXTURE_ALBARAN, lineas: LINEAS, source: 'fixture' };
     return {
       albaran: {
-        numero: out.numero || FIXTURE_ALBARAN.numero,
-        proveedor: out.proveedor || FIXTURE_ALBARAN.proveedor,
-        proveedorCorto: shortName(out.proveedor || FIXTURE_ALBARAN.proveedor),
-        fecha: out.fecha || FIXTURE_ALBARAN.fecha,
-        palets: out.palets ? `${out.palets} palet${out.palets === 1 ? '' : 's'}` : FIXTURE_ALBARAN.palets,
+        // Unread fields say so; never mix fixture values into a real delivery note.
+        numero: out.numero || 'Sin número',
+        proveedor: out.proveedor || 'Proveedor no leído',
+        proveedorCorto: shortName(out.proveedor || 'Proveedor no leído'),
+        fecha: out.fecha || 'sin fecha',
+        palets: out.palets ? `${out.palets} palet${out.palets === 1 ? '' : 's'}` : 'palets sin leer',
         transportista: out.transportista,
       },
       lineas,
@@ -151,18 +152,18 @@ const FALLBACK = (q: string) => {
   return 'Con los albaranes de hoy: 5 recepciones cerradas, 1 en curso (Frutas Beltrán) y 2 discrepancias sin revisar. Dime si quieres el detalle de una en concreto.';
 };
 
-export type AssistantTurn = { role: 'user' | 'ai'; text: string };
+export type AssistantTurn = { role: 'user' | 'ai'; text: string; sample?: boolean };
 
-export async function askAssistant(question: string, context: string, history: AssistantTurn[]): Promise<string> {
+export async function askAssistant(question: string, context: string, history: AssistantTurn[]): Promise<AssistantTurn> {
   try {
     const parts: Part[] = [
       { text: `Estado del muelle 3:\n${context}` },
       ...history.slice(-6).map((m) => ({ text: `${m.role === 'user' ? 'Javi' : 'Alba'}: ${m.text}` })),
       { text: `Javi: ${question}` },
     ];
-    return (await generateText(parts, ASSISTANT_SYSTEM)).trim();
+    return { role: 'ai', text: (await generateText(parts, ASSISTANT_SYSTEM)).trim() };
   } catch {
-    return FALLBACK(question);
+    return { role: 'ai', text: FALLBACK(question), sample: true };
   }
 }
 

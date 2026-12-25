@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const MAX_EDGE = 1280;
+const MAX_EDGE = 1920;
 
 type TorchConstraint = MediaTrackConstraintSet & { torch?: boolean };
 

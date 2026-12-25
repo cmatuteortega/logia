@@ -60,7 +60,7 @@ export default function Chat({ messages, thinking, draft, onDraft, onSend, onBac
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <div style={{ font: '600 16px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>Asistente Alba</div>
             <div style={{ font: '400 11.5px/1.1 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-              Ve tus albaranes, stock y roturas
+              Ve tu albarán en curso; el resto son datos de ejemplo
             </div>
           </div>
         </div>
@@ -94,6 +94,11 @@ export default function Chat({ messages, thinking, draft, onDraft, onSend, onBac
                   textWrap: 'pretty',
                 }}
               >
+                {m.sample && (
+                  <div style={{ font: '600 12px/1.3 var(--font-sans)', color: 'var(--destructive)', marginBottom: 6 }}>
+                    Sin conexión con la IA · respuesta de ejemplo
+                  </div>
+                )}
                 {m.text}
               </div>
             </div>

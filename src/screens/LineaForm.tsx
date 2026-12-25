@@ -19,6 +19,7 @@ type Props = {
   total: number;
   palets: number;
   flagged: boolean;
+  labelRead: boolean;
   labelPhoto: string | null;
   onBack: () => void;
   onToggleFlag: () => void;
@@ -83,8 +84,12 @@ export default function LineaForm(p: Props) {
       >
         <UI.Card>
           <UI.CardHeader>
-            <UI.CardTitle>Leído de la etiqueta</UI.CardTitle>
-            <UI.CardDescription>EAN y caducidad guardados en la ficha del producto</UI.CardDescription>
+            <UI.CardTitle>{p.labelRead ? 'Leído de la etiqueta' : 'Etiqueta sin leer'}</UI.CardTitle>
+            <UI.CardDescription>
+              {p.labelRead
+                ? 'EAN y caducidad guardados en la ficha del producto'
+                : 'Se muestran los datos del albarán. Vuelve atrás para repetir la foto.'}
+            </UI.CardDescription>
           </UI.CardHeader>
           <UI.CardContent>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
