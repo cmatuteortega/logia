@@ -1,6 +1,6 @@
 name: Android smoke test
 
-# Makes three real Gemini calls per run, so it is manual apart from this branch.
+# Makes seven real Gemini calls per run, so it is manual apart from this branch.
 on:
   push:
     branches: [claude/ecstatic-noether-tuebkt]

@@ -40,8 +40,17 @@ async function request(parts: Part[], schema?: Schema, system?: string): Promise
   if (!res.ok || body?.error) {
     throw new GeminiUnavailable(body?.error?.message ?? `Gemini HTTP ${res.status}`);
   }
-  const text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof text !== 'string') throw new GeminiUnavailable('empty Gemini response');
+  const candidate = body?.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+    throw new GeminiUnavailable(`Gemini stopped early: ${candidate.finishReason}`);
+  }
+  // One answer can arrive split across several parts; reading only the first cuts it off.
+  const chunks: Array<{ text?: string; thought?: boolean }> = candidate?.content?.parts ?? [];
+  const text = chunks
+    .filter((p) => !p.thought)
+    .map((p) => p.text ?? '')
+    .join('');
+  if (!text) throw new GeminiUnavailable('empty Gemini response');
   return text;
 }
 

@@ -77,11 +77,28 @@ export async function runFlow(page, shot) {
   await page.waitForTimeout(300);
   await page.locator('.tap-ghost, [style*="cursor: pointer"]').first().click();
   await visible('Recepcionar');
-  await page.locator('input').fill('¿Cuántas cajas de calabacín trae el albarán en curso?');
-  t = Date.now();
-  await page.locator('input').press('Enter');
-  await visible(/41/);
-  console.log(`chat answered in ${Date.now() - t}ms`);
+  // Keep the raw answers: a cut-off reply was seen once and is not reproducible on demand.
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.__raw = [];
+    window.fetch = async (...args) => {
+      const res = await real(...args);
+      const c = (await res.clone().json().catch(() => null))?.candidates?.[0];
+      window.__raw.push({ status: res.status, finish: c?.finishReason, parts: c?.content?.parts?.map((p) => p.text) });
+      return res;
+    };
+  });
+  for (let n = 1; n <= 5; n++) {
+    t = Date.now();
+    await page.locator('input').fill('¿Cuántas cajas de calabacín trae el albarán en curso?');
+    await page.locator('input').press('Enter');
+    await page.getByText('Consultando recepciones').waitFor({ state: 'hidden' });
+    await page.waitForFunction((k) => window.__raw.length === k, n);
+    await page.waitForTimeout(500);
+    console.log(`chat ${n} in ${Date.now() - t}ms`, JSON.stringify(await page.evaluate(() => window.__raw.at(-1))));
+    const answers = await page.getByText(/41.*[.?!]$/).count();
+    assert.equal(answers, n, `answer ${n} is missing or cut off`);
+  }
   assert.equal(await page.getByText('respuesta de ejemplo').count(), 0);
   await shot('chat');
 }
