@@ -26,6 +26,23 @@ export const LINEAS: Linea[] = [
   { name: 'Lima ácida 5 kg', esperado: 6, udsCaja: 10, unidad: 'cajas 5 kg', ean: '8412345674444', lote: 'L-2259', cad: '22/08/26' },
 ];
 
+export type Empleado = {
+  id: string;
+  nombre: string;
+  rol: string;
+  muelle: string;
+  usuario: string;
+  password: string;
+  /** Code printed in the badge QR, after the `ailelog:emp:` prefix. */
+  tarjeta: string;
+};
+
+/** Demo employees. They ship in the APK: never put a real password here. */
+export const EMPLEADOS: Empleado[] = [
+  { id: 'e-001', nombre: 'Javi Moreno', rol: 'Operario', muelle: 'Muelle 3', usuario: 'javi', password: 'muelle3', tarjeta: 'JM-4821' },
+  { id: 'e-002', nombre: 'Lucía Ortega', rol: 'Responsable', muelle: 'Muelle 3', usuario: 'lucia', password: 'muelle3', tarjeta: 'LO-7356' },
+];
+
 export const MOTIVOS = ['Caja aplastada', 'Producto dañado', 'Cadena de frío', 'Falta mercancía'];
 
 export const CHIPS = ['¿Qué me falta por revisar?', 'Roturas de esta semana', 'Caducidades cortas'];

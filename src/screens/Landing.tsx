@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import UI from '../ds';
+import type { Usuario } from '../services/auth';
 import AIInputBar from '../components/AIInputBar';
 import { IconBell, IconCamera, IconChecklist, IconDoorArrow, IconRotura } from '../components/icons';
 
 type Props = {
+  usuario: Usuario;
   notifCount: number;
   revisarCount: number;
   roturaCount: number;
@@ -119,9 +121,9 @@ export default function Landing(p: Props) {
             <IconDoorArrow />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <div style={{ font: '600 15px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>Javi Moreno</div>
+            <div style={{ font: '600 15px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>{p.usuario.nombre}</div>
             <div style={{ font: '400 12px/1.1 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-              Muelle 3 · Alba Fresh
+              {p.usuario.muelle} · Alba Fresh
             </div>
           </div>
         </div>

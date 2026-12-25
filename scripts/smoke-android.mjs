@@ -12,6 +12,13 @@ try {
   await device.shell(`am start -W -n ${pkg}/.MainActivity`);
   const page = await (await device.webView({ pkg }, { timeout: 60_000 })).page();
   page.setDefaultTimeout(30_000);
+  // The login viewfinder doubles as proof of the camera permission.
+  await page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
+  await shot('login');
+  await page.getByText('Entrar con usuario y contraseña').click();
+  await page.getByLabel('Usuario').fill('javi');
+  await page.getByLabel('Contraseña').fill('muelle3');
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await page.getByText('Recepcionar').first().waitFor();
   await shot('inicio');
 

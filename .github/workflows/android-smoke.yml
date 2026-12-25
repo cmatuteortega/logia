@@ -44,6 +44,7 @@ jobs:
       - run: npm run build
         env:
           VITE_API_BASE: https://logia-gilt.vercel.app
+          VITE_DEV_LOGIN: 'true'
       - run: npx cap sync android
       - run: ./gradlew assembleDebug --no-daemon
         working-directory: android

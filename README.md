@@ -26,6 +26,19 @@ The camera needs a secure context — `localhost` works, but testing on a phone 
 LAN needs HTTPS. Without camera permission the viewfinder falls back to a placeholder
 and scans use fixture data.
 
+## Login
+
+The app opens on a QR scanner for the employee badge. Username and password is the
+alternative, and builds with `VITE_DEV_LOGIN=true` (the CI debug APK) or `npm run dev`
+also show an "Acceso dev" button that skips both. Leave the variable unset for a release.
+
+A badge is a QR whose text is `ailelog:emp:<tarjeta>`. To make one:
+`npx qrcode -o badge.png "ailelog:emp:JM-4821"`.
+
+There is no employee backend yet: `src/services/auth.ts` checks the demo employees in
+`src/data/fixtures.ts`, which ship inside the APK. That identifies who is working, it is
+not access control. Replace those lookups with a real endpoint before production.
+
 ## Deploying
 
 | Output | Built by | Source |

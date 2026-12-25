@@ -1,5 +1,6 @@
 import UI from '../ds';
 import { IconDoorArrow, IconToastCheck } from './icons';
+import type { Usuario } from '../services/auth';
 import { NOTIFS, NOTIFS_SYNC } from '../data/fixtures';
 
 const SCRIM = {
@@ -81,7 +82,17 @@ export function NotifSheet({ showSync, onClose }: { showSync: boolean; onClose: 
   );
 }
 
-export function MenuSheet({ onClose, onLogout, pending }: { onClose: () => void; onLogout: () => void; pending: number }) {
+export function MenuSheet({
+  usuario,
+  onClose,
+  onLogout,
+  pending,
+}: {
+  usuario: Usuario;
+  onClose: () => void;
+  onLogout: () => void;
+  pending: number;
+}) {
   return (
     <div
       onClick={onClose}
@@ -103,9 +114,9 @@ export function MenuSheet({ onClose, onLogout, pending }: { onClose: () => void;
         }}
       >
         <div style={{ padding: '10px 12px 8px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ font: '600 14.5px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>Javi Moreno</div>
+          <div style={{ font: '600 14.5px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>{usuario.nombre}</div>
           <div style={{ font: '400 12px/1.2 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-            Operario · Muelle 3
+            {usuario.rol} · {usuario.muelle}
           </div>
         </div>
         <UI.Separator />

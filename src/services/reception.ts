@@ -1,4 +1,5 @@
 import { ALBARAN, LINEAS, type Linea } from '../data/fixtures';
+import type { Usuario } from './auth';
 import { generateJson, generateText, imagePart, type Part } from './gemini';
 
 export type Albaran = {
@@ -137,8 +138,8 @@ export async function scanEtiqueta(photo: string | null, expected: Linea): Promi
   }
 }
 
-const ASSISTANT_SYSTEM =
-  'Eres Alba, la asistente de un almacén de fruta. Hablas con Javi, operario del muelle 3. ' +
+const assistantSystem = (u: Usuario) =>
+  `Eres Alba, la asistente de un almacén de fruta. Hablas con ${u.nombre} (${u.rol}, ${u.muelle}). ` +
   'Respondes en español, en 2 o 3 frases, concretas y sin rodeos, usando solo el estado del muelle que se te pasa.';
 
 const FALLBACK = (q: string) => {
@@ -154,14 +155,19 @@ const FALLBACK = (q: string) => {
 
 export type AssistantTurn = { role: 'user' | 'ai'; text: string; sample?: boolean };
 
-export async function askAssistant(question: string, context: string, history: AssistantTurn[]): Promise<AssistantTurn> {
+export async function askAssistant(
+  usuario: Usuario,
+  question: string,
+  context: string,
+  history: AssistantTurn[],
+): Promise<AssistantTurn> {
   try {
     const parts: Part[] = [
-      { text: `Estado del muelle 3:\n${context}` },
-      ...history.slice(-6).map((m) => ({ text: `${m.role === 'user' ? 'Javi' : 'Alba'}: ${m.text}` })),
-      { text: `Javi: ${question}` },
+      { text: `Estado del ${usuario.muelle}:\n${context}` },
+      ...history.slice(-6).map((m) => ({ text: `${m.role === 'user' ? usuario.nombre : 'Alba'}: ${m.text}` })),
+      { text: `${usuario.nombre}: ${question}` },
     ];
-    return { role: 'ai', text: (await generateText(parts, ASSISTANT_SYSTEM)).trim() };
+    return { role: 'ai', text: (await generateText(parts, assistantSystem(usuario))).trim() };
   } catch {
     return { role: 'ai', text: FALLBACK(question), sample: true };
   }

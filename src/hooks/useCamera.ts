@@ -10,15 +10,22 @@ export function useCamera(active: boolean) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [torch, setTorch] = useState(false);
   const [torchSupported, setTorchSupported] = useState(false);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
+    setFailed(false);
 
+    // Absent outside a secure context.
+    if (!navigator.mediaDevices) {
+      setFailed(true);
+      return;
+    }
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false })
+      .getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false })
       .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -34,7 +41,9 @@ export function useCamera(active: boolean) {
         setReady(true);
       })
       .catch(() => {
-        if (!cancelled) setReady(false);
+        if (cancelled) return;
+        setReady(false);
+        setFailed(true);
       });
 
     return () => {
@@ -68,5 +77,5 @@ export function useCamera(active: boolean) {
     return canvas.toDataURL('image/jpeg', 0.82);
   }, []);
 
-  return { videoRef, ready, torch, torchSupported, toggleTorch, capture };
+  return { videoRef, ready, failed, torch, torchSupported, toggleTorch, capture };
 }

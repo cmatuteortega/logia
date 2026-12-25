@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import AndroidDevice from './components/AndroidDevice';
 import { MenuSheet, NotifSheet, Toast } from './components/overlays';
+import Login from './screens/Login';
 import Landing from './screens/Landing';
 import Chat from './screens/Chat';
 import Camera, { type CamMode } from './screens/Camera';
@@ -12,6 +13,7 @@ import Revisar from './screens/Revisar';
 import RevisarLista, { type RevKind } from './screens/RevisarLista';
 import Recepciones from './screens/Recepciones';
 import { ALBARAN, LINEAS, MOTIVOS, cajasN, type LineaEstado } from './data/fixtures';
+import { logout, restoreSession, type Usuario } from './services/auth';
 import {
   askAssistant,
   closeAlbaran as closeAlbaranSvc,
@@ -43,7 +45,72 @@ const MIN_ANALYZING_MS = 900;
 
 const freshLineas = (): LineaEstado[] => LINEAS.map((l) => ({ ...l, done: false, real: l.esperado }));
 
+/** Session gate. Logging out unmounts the dock, so nothing on screen (chat, lines,
+ *  photos) carries over to the next employee; the upload queue does survive. */
 export default function App() {
+  const [usuario, setUsuario] = useState<Usuario | null>(restoreSession);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 2800);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
+  if (usuario) {
+    return (
+      <Dock
+        usuario={usuario}
+        onLogout={() => {
+          logout();
+          setUsuario(null);
+          setNotice(`Sesión cerrada · ${QUEUED_BASE + pendingCount()} recepciones siguen en cola`);
+        }}
+      />
+    );
+  }
+  return (
+    <Shell>
+      <Login
+        onLogin={(u) => {
+          setNotice(null);
+          setUsuario(u);
+        }}
+      />
+      {notice && <Toast message={notice} />}
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div
+      style={{
+        minHeight: '100dvh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 0,
+      }}
+    >
+      <AndroidDevice>
+        <div
+          style={{
+            position: 'relative',
+            height: '100%',
+            background: 'var(--background)',
+            fontFamily: 'var(--font-sans)',
+            overflow: 'hidden',
+          }}
+        >
+          {children}
+        </div>
+      </AndroidDevice>
+    </div>
+  );
+}
+
+function Dock({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void }) {
   const [screen, setScreen] = useState<Screen>('landing');
   const [camMode, setCamMode] = useState<CamMode>('albaran');
   const [analyzing, setAnalyzing] = useState(false);
@@ -163,7 +230,7 @@ export default function App() {
       `Roturas de la semana: 4, 3 imputadas a Logifrío y 1 a almacén; ALB-2026-12441 pendiente de aprobación.`,
       `Cola de subida sin cobertura: ${QUEUED_BASE + pendingCount()} recepciones.`,
     ].join('\n');
-    const reply = await askAssistant(q, context, history);
+    const reply = await askAssistant(usuario, q, context, history);
     setChat((c) => [...c, reply]);
     setThinking(false);
   };
@@ -214,199 +281,178 @@ export default function App() {
   };
 
   return (
-    <div
-      style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 0,
-      }}
-    >
-      <AndroidDevice>
-        <div
-          style={{
-            position: 'relative',
-            height: '100%',
-            background: 'var(--background)',
-            fontFamily: 'var(--font-sans)',
-            overflow: 'hidden',
+    <Shell>
+      {screen === 'landing' && (
+        <Landing
+          usuario={usuario}
+          notifCount={NOTIF_COUNT + (SHOW_SYNC ? 1 : 0)}
+          revisarCount={2}
+          roturaCount={1}
+          draft={draft}
+          onDraft={setDraft}
+          onSend={() => void send(draft)}
+          onMenu={() => setMenu(true)}
+          onNotif={() => setNotif(true)}
+          onRecepcionar={startRecepcion}
+          onRevisar={() => setScreen('listas')}
+          onRoturar={() => setScreen('roturaOrigen')}
+        />
+      )}
+
+      {screen === 'chat' && (
+        <Chat
+          usuario={usuario}
+          messages={chat}
+          thinking={thinking}
+          draft={draft}
+          onDraft={setDraft}
+          onSend={() => void send(draft)}
+          onBack={() => setScreen('landing')}
+        />
+      )}
+
+      {screen === 'camera' && (
+        <Camera
+          mode={camMode}
+          title={camMeta[camMode].title}
+          subtitle={camMeta[camMode].sub}
+          analyzing={analyzing}
+          onBack={() =>
+            setScreen(camMode === 'etiqueta' ? 'lineas' : camMode === 'albaran' ? 'landing' : 'roturaOrigen')
+          }
+          onHistory={() => {
+            closeAll();
+            setScreen('hist');
           }}
-        >
-          {screen === 'landing' && (
-            <Landing
-              notifCount={NOTIF_COUNT + (SHOW_SYNC ? 1 : 0)}
-              revisarCount={2}
-              roturaCount={1}
-              draft={draft}
-              onDraft={setDraft}
-              onSend={() => void send(draft)}
-              onMenu={() => setMenu(true)}
-              onNotif={() => setNotif(true)}
-              onRecepcionar={startRecepcion}
-              onRevisar={() => setScreen('listas')}
-              onRoturar={() => setScreen('roturaOrigen')}
-            />
-          )}
+          onShoot={(photo) => void shoot(photo)}
+        />
+      )}
 
-          {screen === 'chat' && (
-            <Chat
-              messages={chat}
-              thinking={thinking}
-              draft={draft}
-              onDraft={setDraft}
-              onSend={() => void send(draft)}
-              onBack={() => setScreen('landing')}
-            />
-          )}
+      {screen === 'lineas' && (
+        <Lineas
+          albaran={albaran}
+          lineas={lineas}
+          sample={sample}
+          onRetry={startRecepcion}
+          flagged={flag}
+          onBack={() => setScreen('landing')}
+          onToggleFlag={() => {
+            if (!flag) flash('Recepción marcada para el responsable');
+            setFlag(!flag);
+          }}
+          onScan={(i) => {
+            setActive(i);
+            openCamera('etiqueta');
+          }}
+          onRotura={() => {
+            setRoturaFrom('descarga');
+            setRotPhoto(null);
+            setScreen('roturaForm');
+          }}
+          onClose={() => {
+            void closeAlbaranSvc({ albaran: albaran.numero, pendientes: pend, palets });
+            setScreen('landing');
+            flash(
+              pend === 0
+                ? `Albarán cerrado · ${lineas.length} líneas guardadas`
+                : `Albarán guardado con ${pend} líneas sin escanear`,
+            );
+          }}
+        />
+      )}
 
-          {screen === 'camera' && (
-            <Camera
-              mode={camMode}
-              title={camMeta[camMode].title}
-              subtitle={camMeta[camMode].sub}
-              analyzing={analyzing}
-              onBack={() =>
-                setScreen(camMode === 'etiqueta' ? 'lineas' : camMode === 'albaran' ? 'landing' : 'roturaOrigen')
-              }
-              onHistory={() => {
-                closeAll();
-                setScreen('hist');
-              }}
-              onShoot={(photo) => void shoot(photo)}
-            />
-          )}
+      {screen === 'form' && (
+        <LineaForm
+          albaran={albaran}
+          linea={line}
+          index={active}
+          total={lineas.length}
+          palets={palets}
+          flagged={flag}
+          labelRead={labelRead[active] ?? false}
+          labelPhoto={labelPhotos[active] ?? null}
+          onBack={() => setScreen('lineas')}
+          onToggleFlag={() => {
+            if (!flag) flash('Recepción marcada para el responsable');
+            setFlag(!flag);
+          }}
+          onCajas={stepCajas}
+          onPalets={(d) => setPalets((v) => Math.max(0, v + d))}
+          onRotura={() => {
+            setRoturaFrom('descarga');
+            setRotPhoto(null);
+            setScreen('roturaForm');
+          }}
+          onSave={saveLinea}
+        />
+      )}
 
-          {screen === 'lineas' && (
-            <Lineas
-              albaran={albaran}
-              lineas={lineas}
-              sample={sample}
-              onRetry={startRecepcion}
-              flagged={flag}
-              onBack={() => setScreen('landing')}
-              onToggleFlag={() => {
-                if (!flag) flash('Recepción marcada para el responsable');
-                setFlag(!flag);
-              }}
-              onScan={(i) => {
-                setActive(i);
-                openCamera('etiqueta');
-              }}
-              onRotura={() => {
-                setRoturaFrom('descarga');
-                setRotPhoto(null);
-                setScreen('roturaForm');
-              }}
-              onClose={() => {
-                void closeAlbaranSvc({ albaran: albaran.numero, pendientes: pend, palets });
-                setScreen('landing');
-                flash(
-                  pend === 0
-                    ? `Albarán cerrado · ${lineas.length} líneas guardadas`
-                    : `Albarán guardado con ${pend} líneas sin escanear`,
-                );
-              }}
-            />
-          )}
+      {screen === 'roturaOrigen' && (
+        <RoturaOrigen
+          onBack={() => setScreen('landing')}
+          onEan={() => {
+            setRoturaFrom('balda');
+            openCamera('rotura-ean');
+          }}
+          onAlbaran={() => {
+            setRoturaFrom('conductor');
+            openCamera('rotura-albaran');
+          }}
+        />
+      )}
 
-          {screen === 'form' && (
-            <LineaForm
-              albaran={albaran}
-              linea={line}
-              index={active}
-              total={lineas.length}
-              palets={palets}
-              flagged={flag}
-              labelRead={labelRead[active] ?? false}
-              labelPhoto={labelPhotos[active] ?? null}
-              onBack={() => setScreen('lineas')}
-              onToggleFlag={() => {
-                if (!flag) flash('Recepción marcada para el responsable');
-                setFlag(!flag);
-              }}
-              onCajas={stepCajas}
-              onPalets={(d) => setPalets((v) => Math.max(0, v + d))}
-              onRotura={() => {
-                setRoturaFrom('descarga');
-                setRotPhoto(null);
-                setScreen('roturaForm');
-              }}
-              onSave={saveLinea}
-            />
-          )}
+      {screen === 'roturaForm' && (
+        <RoturaForm
+          origen={roturaFrom}
+          producto={roturaFrom === 'conductor' ? `${albaran.numero} · ${albaran.proveedorCorto}` : line.name}
+          productoSub={
+            roturaFrom === 'conductor'
+              ? `Transportista ${albaran.transportista ?? 'Logifrío'} · ${lineas.length} líneas`
+              : `EAN ${line.ean} · lote ${line.lote}`
+          }
+          thumb={roturaFrom === 'conductor' ? 'FOTO ALBARÁN' : 'FOTO EAN'}
+          photo={rotPhoto}
+          motivo={motivo}
+          onMotivo={setMotivo}
+          cajas={rotCajas}
+          onCajas={(d) => setRotCajas((v) => Math.max(0, v + d))}
+          observaciones={rotObs}
+          onObservaciones={setRotObs}
+          onBack={() => setScreen(roturaTarget)}
+          onSave={saveRotura}
+        />
+      )}
 
-          {screen === 'roturaOrigen' && (
-            <RoturaOrigen
-              onBack={() => setScreen('landing')}
-              onEan={() => {
-                setRoturaFrom('balda');
-                openCamera('rotura-ean');
-              }}
-              onAlbaran={() => {
-                setRoturaFrom('conductor');
-                openCamera('rotura-albaran');
-              }}
-            />
-          )}
+      {screen === 'listas' && (
+        <Revisar
+          onBack={() => setScreen('landing')}
+          onCantidades={() => {
+            setRev('cant');
+            setScreen('revList');
+          }}
+          onCaducidades={() => {
+            setRev('cad');
+            setScreen('revList');
+          }}
+        />
+      )}
 
-          {screen === 'roturaForm' && (
-            <RoturaForm
-              origen={roturaFrom}
-              producto={roturaFrom === 'conductor' ? `${albaran.numero} · ${albaran.proveedorCorto}` : line.name}
-              productoSub={
-                roturaFrom === 'conductor'
-                  ? `Transportista ${albaran.transportista ?? 'Logifrío'} · ${lineas.length} líneas`
-                  : `EAN ${line.ean} · lote ${line.lote}`
-              }
-              thumb={roturaFrom === 'conductor' ? 'FOTO ALBARÁN' : 'FOTO EAN'}
-              photo={rotPhoto}
-              motivo={motivo}
-              onMotivo={setMotivo}
-              cajas={rotCajas}
-              onCajas={(d) => setRotCajas((v) => Math.max(0, v + d))}
-              observaciones={rotObs}
-              onObservaciones={setRotObs}
-              onBack={() => setScreen(roturaTarget)}
-              onSave={saveRotura}
-            />
-          )}
+      {screen === 'revList' && <RevisarLista kind={rev} onBack={() => setScreen('listas')} />}
 
-          {screen === 'listas' && (
-            <Revisar
-              onBack={() => setScreen('landing')}
-              onCantidades={() => {
-                setRev('cant');
-                setScreen('revList');
-              }}
-              onCaducidades={() => {
-                setRev('cad');
-                setScreen('revList');
-              }}
-            />
-          )}
+      {screen === 'hist' && (
+        <Recepciones tab={tab} onTab={setTab} onBack={() => setScreen('camera')} onScan={startRecepcion} />
+      )}
 
-          {screen === 'revList' && <RevisarLista kind={rev} onBack={() => setScreen('listas')} />}
-
-          {screen === 'hist' && (
-            <Recepciones tab={tab} onTab={setTab} onBack={() => setScreen('camera')} onScan={startRecepcion} />
-          )}
-
-          {notif && <NotifSheet showSync={SHOW_SYNC} onClose={closeAll} />}
-          {menu && (
-            <MenuSheet
-              pending={QUEUED_BASE + pendingCount()}
-              onClose={closeAll}
-              onLogout={() => {
-                closeAll();
-                setScreen('landing');
-                flash('Sesión cerrada · 3 recepciones siguen en cola');
-              }}
-            />
-          )}
-          {toast && <Toast message={toast} />}
-        </div>
-      </AndroidDevice>
-    </div>
+      {notif && <NotifSheet showSync={SHOW_SYNC} onClose={closeAll} />}
+      {menu && (
+        <MenuSheet
+          usuario={usuario}
+          pending={QUEUED_BASE + pendingCount()}
+          onClose={closeAll}
+          onLogout={onLogout}
+        />
+      )}
+      {toast && <Toast message={toast} />}
+    </Shell>
   );
 }

@@ -2,14 +2,16 @@ import { useEffect, useRef } from 'react';
 import UI from '../ds';
 import AIInputBar from '../components/AIInputBar';
 import { IconBack } from '../components/icons';
+import type { Usuario } from '../services/auth';
 import type { AssistantTurn } from '../services/reception';
 
-const GREETING: AssistantTurn = {
+const greeting = (u: Usuario): AssistantTurn => ({
   role: 'ai',
-  text: 'Hola Javi. Puedo consultar albaranes, discrepancias, caducidades y roturas del muelle 3.',
-};
+  text: `Hola ${u.nombre.split(' ')[0]}. Puedo consultar albaranes, discrepancias, caducidades y roturas del ${u.muelle}.`,
+});
 
 type Props = {
+  usuario: Usuario;
   messages: AssistantTurn[];
   thinking: boolean;
   draft: string;
@@ -18,8 +20,8 @@ type Props = {
   onBack: () => void;
 };
 
-export default function Chat({ messages, thinking, draft, onDraft, onSend, onBack }: Props) {
-  const list = messages.length ? messages : [GREETING];
+export default function Chat({ usuario, messages, thinking, draft, onDraft, onSend, onBack }: Props) {
+  const list = messages.length ? messages : [greeting(usuario)];
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
