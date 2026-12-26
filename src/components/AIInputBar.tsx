@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHIPS } from '../data/fixtures';
+import { useFuente } from '../datos/fuente';
+import { useGrabacion } from '../hooks/useGrabacion';
 import { IconArrowUp, IconDestello, IconMic } from './icons';
 import { IconButton, RADIUS } from './ui';
+
+const CHIPS = ['¿Qué me falta por revisar?', 'Roturas de esta semana', 'Caducidades cortas'];
 
 type Props = {
   value: string;
@@ -17,7 +20,21 @@ type Props = {
  * a message.
  */
 export default function AIInputBar({ value, onChange, onSend, placeholder, leadingIcon }: Props) {
-  const [dictating, setDictating] = useState(false);
+  const { transcribir } = useFuente();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [oyendo, setOyendo] = useState(false);
+  const voz = useGrabacion(
+    (audio) => {
+      setOyendo(true);
+      transcribir!(audio).then(
+        (t) => (setAviso(t ? null : 'No te he entendido'), onChange(t)),
+        () => setAviso('No he podido escucharte. Escríbelo.'),
+      ).finally(() => setOyendo(false));
+    },
+    () => setAviso('Sin acceso al micrófono'),
+  );
+  const [simulando, setDictating] = useState(false);
+  const dictating = simulando || voz.grabando;
   const [phrase, setPhrase] = useState(0);
   const typer = useRef<number | undefined>(undefined);
   const justDictated = useRef(false);
@@ -31,6 +48,11 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
   useEffect(() => () => window.clearInterval(typer.current), []);
 
   const startDictation = () => {
+    setAviso(null);
+    if (transcribir) {
+      void voz.empezar();
+      return;
+    }
     const text = CHIPS[phrase % CHIPS.length];
     setDictating(true);
     onChange('');
@@ -45,6 +67,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
 
   const stopDictation = () => {
     window.clearInterval(typer.current);
+    if (transcribir) voz.parar();
     if (dictating) {
       setDictating(false);
       justDictated.current = true;
@@ -82,7 +105,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
           if (e.key === 'Enter') onSend();
         }}
         aria-label="Pregunta al asistente"
-        placeholder={placeholder ?? CHIPS[phrase % CHIPS.length]}
+        placeholder={voz.grabando ? 'Te escucho…' : oyendo ? 'Entendiendo…' : aviso ?? placeholder ?? CHIPS[phrase % CHIPS.length]}
         style={{
           flex: 1,
           minWidth: 0,
@@ -102,6 +125,8 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
           onSend();
         }}
         onPointerDown={() => {
+          // Releasing outside the button gives no click, and the next tap would be lost.
+          justDictated.current = false;
           if (value.trim()) return;
           startDictation();
         }}

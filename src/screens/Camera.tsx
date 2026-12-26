@@ -1,12 +1,15 @@
-import { useCamera } from '../hooks/useCamera';
-import { IconBack, IconRecepciones, IconTorch } from '../components/icons';
+import { useRef, useState } from 'react';
+import { useFuente } from '../datos/fuente';
+import { reducir, useCamera } from '../hooks/useCamera';
+import { IconBack, IconFoto, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
 
-export type CamMode = 'albaran' | 'etiqueta' | 'rotura-ean' | 'rotura-albaran' | 'ficha';
+export type CamMode = 'albaran' | 'etiqueta' | 'incidencia' | 'rotura-ean' | 'rotura-albaran' | 'ficha';
 
 const GUIDES: Record<CamMode, string> = {
   albaran: 'Encaja el albarán completo dentro del marco',
   etiqueta: 'Etiqueta del producto: EAN y caducidad legibles',
+  incidencia: 'Que se vean el producto y su estado',
   'rotura-ean': 'Centra el código de barras del producto',
   'rotura-albaran': 'Encaja el albarán del conductor en el marco',
   ficha: 'Etiqueta del producto: nombre y EAN legibles',
@@ -15,27 +18,28 @@ const GUIDES: Record<CamMode, string> = {
 const FRAME: Record<CamMode, { top: string; bottom: string }> = {
   albaran: { top: '14%', bottom: '20%' },
   etiqueta: { top: '26%', bottom: '30%' },
+  incidencia: { top: '14%', bottom: '20%' },
   'rotura-ean': { top: '32%', bottom: '36%' },
   'rotura-albaran': { top: '14%', bottom: '20%' },
   ficha: { top: '26%', bottom: '30%' },
 };
 
-export const ANALYZING: Record<CamMode, [string, string]> = {
-  albaran: ['Leyendo el albarán…', 'Extrayendo proveedor, nº de albarán y todas las líneas de producto.'],
-  etiqueta: ['Leyendo la etiqueta…', 'EAN y caducidad se guardan en la ficha para que el próximo escaneo sea directo.'],
-  'rotura-ean': ['Buscando el producto…', 'Cruzando el EAN con el stock de la balda.'],
-  'rotura-albaran': ['Leyendo el albarán…', 'Identificando entrega y transportista para imputar la rotura.'],
-  ficha: ['Leyendo la etiqueta…', 'Con el nombre del producto se crea su ficha.'],
+const ANALYZING: Partial<Record<CamMode, [string, string]>> = {
+  albaran: ['Guardando la foto…', 'Después se leen proveedor, número y todas las líneas.'],
+  'rotura-ean': ['Buscando el producto…', 'Cruzando el código con las fichas de la tienda.'],
+  'rotura-albaran': ['Leyendo el albarán…', 'Identificando la entrega para imputar la rotura.'],
 };
 
 type Props = {
   mode: CamMode;
   title: string;
   subtitle: string;
-  analyzing: boolean;
+  analyzing?: boolean;
   onBack: () => void;
-  onHistory: () => void;
-  onShoot: (photo: string | null) => void;
+  /** Null only in the demo, which works without a camera. */
+  onShoot: (photo: Blob | null) => void;
+  /** Goes on without a photo. */
+  onManual?: () => void;
 };
 
 const corner = (v: 'top' | 'bottom', h: 'left' | 'right', frame: { top: string; bottom: string }) => ({
@@ -49,13 +53,21 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right', frame: { top: string; 
   [`border${v === 'top' ? 'Top' : 'Bottom'}${h === 'left' ? 'Left' : 'Right'}Radius`]: 12,
 });
 
-export default function Camera({ mode, title, subtitle, analyzing, onBack, onHistory, onShoot }: Props) {
+/** Covers whatever screen opens it, so what was being filled in is still there afterwards. */
+export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onManual }: Props) {
+  const { demo } = useFuente();
   const cam = useCamera(!analyzing);
   const frame = FRAME[mode];
-  const [analyzingTitle, analyzingBody] = ANALYZING[mode];
+  const [analyzingTitle, analyzingBody] = ANALYZING[mode] ?? ['Un momento…', ''];
+  const archivo = useRef<HTMLInputElement>(null);
+  const [mala, setMala] = useState(false);
+  const shoot = async () => {
+    const foto = await cam.capture();
+    if (foto || demo) onShoot(foto);
+  };
 
   return (
-    <div style={{ position: 'relative', height: '100%' }}>
+    <div style={{ position: 'absolute', inset: 0, zIndex: 30 }}>
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: '#14100c' }}>
         <div
           style={{
@@ -84,9 +96,7 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
               <div style={{ font: '600 18px/1.15 var(--font-heading)', color: '#fff' }}>{title}</div>
               <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'rgba(255,255,255,.7)' }}>{subtitle}</div>
             </div>
-            <IconButton onClick={onHistory} label="Recepciones de hoy" color="#fff" className="press">
-              <IconRecepciones />
-            </IconButton>
+            <div style={{ width: 48 }} />
           </div>
 
           <div style={{ height: 8, flexShrink: 0 }} />
@@ -128,7 +138,7 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
                 <div
                   style={{ font: '400 14px/1.5 var(--font-sans)', color: 'rgba(255,255,255,.6)', textAlign: 'center' }}
                 >
-                  Sin imagen de cámara
+                  {demo || !cam.failed ? 'Sin imagen de cámara' : 'Sin acceso a la cámara. Elige una foto de la galería.'}
                 </div>
               </div>
             )}
@@ -188,7 +198,7 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
                   textAlign: 'center',
                 }}
               >
-                {GUIDES[mode]}
+                {mala ? 'Esa imagen no se puede abrir. Prueba con otra.' : GUIDES[mode]}
               </div>
             </div>
           </div>
@@ -203,22 +213,37 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
               flexShrink: 0,
             }}
           >
-            <div style={{ width: 84 }} />
+            <div style={{ width: 84, display: 'flex', justifyContent: 'center' }}>
+              <IconButton onClick={() => archivo.current?.click()} label="Elegir una foto de la galería" color="#fff" className="press" style={{ background: 'rgba(255,255,255,.12)' }}>
+                <IconFoto size={22} />
+              </IconButton>
+              <input
+                ref={archivo}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) reducir(f).then(onShoot, () => setMala(true));
+                }}
+              />
+            </div>
             <IconButton
-              onClick={() => onShoot(cam.capture())}
+              onClick={() => void shoot()}
               label="Hacer foto"
               className="press"
               style={{ width: 82, height: 82, borderRadius: 41, border: '4px solid rgba(255,255,255,.85)' }}
             >
               <div style={{ width: 64, height: 64, borderRadius: 32, background: '#fff', flexShrink: 0 }} />
             </IconButton>
-            <Button
-              onClick={() => onShoot(null)}
-              variant="onDark"
-              style={{ width: 84, height: 48, padding: 0, fontSize: 14 }}
-            >
-              Manual
-            </Button>
+            {onManual ? (
+              <Button onClick={onManual} variant="onDark" style={{ width: 84, height: 48, padding: 0, fontSize: 14 }}>
+                Manual
+              </Button>
+            ) : (
+              <div style={{ width: 84 }} />
+            )}
           </div>
         </div>
       </div>

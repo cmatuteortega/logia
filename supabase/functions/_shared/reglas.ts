@@ -12,6 +12,10 @@ export type LineaLeida = {
   kilos: number | null;
   precio: number | null;
   importe: number | null;
+  /** Units inside one box, when the note says so. */
+  uds_caja: number | null;
+  /** Short-dated goods: fruit, meat, fish, dairy… */
+  fresco: boolean;
   /** 0 to 1, as reported by the model and lowered when the figures do not add up. */
   confianza: number;
 };
@@ -20,14 +24,23 @@ export type AlbaranLeido = {
   proveedor: string;
   numero: string;
   fecha: string;
+  palets: number | null;
   lineas: LineaLeida[];
-  /** Product keys this supplier has failed on in the last weeks. */
-  fallos: string[];
+  historial: Fallo[];
 };
+
+/** How a product of this supplier came the last time it came wrong. */
+export type Fallo = { clave: string; faltaron: number; danadas: number };
+
+/** What the agent asks for on a line, and why. */
+export type Peticion = { tipo: 'contar' | 'caducidad' | 'foto'; motivo: string };
+
+export const MOTIVOS = ['Caja aplastada', 'Producto dañado', 'Cadena de frío', 'Falta mercancía', 'Merma'];
 
 /** Below this the app asks the person to check what was read. */
 export const CONFIANZA_MINIMA = 0.8;
-const MAX_A_CIEGAS = 3;
+const MAX_PETICIONES = 4;
+const MAX_POR_TIPO = { contar: 2, foto: 1, caducidad: 2 };
 
 export const claveProducto = (l: { ean: string; nombre: string }) => l.ean || l.nombre.toLowerCase();
 
@@ -35,20 +48,33 @@ export const claveProducto = (l: { ean: string; nombre: string }) => l.ean || l.
 export const costeCaja = (l: { esperado: number; precio: number | null; importe: number | null }): number | null =>
   l.importe !== null && l.esperado > 0 ? l.importe / l.esperado : l.precio;
 
-export type MotivoConteo = 'fallo' | 'importe' | 'lectura';
-
-/** Which lines are counted blind: what failed lately, then what costs the most. Few on
- *  purpose, or people stop counting. Doubtful readings are always asked about. */
-export function elegirConteo(lineas: LineaLeida[], fallos: string[]): Map<number, MotivoConteo> {
-  const elegidas = new Map<number, MotivoConteo>();
+/** What to ask the person for, one thing per line at most. What failed last time goes first,
+ *  then fresh goods without a date, then one of the dearest lines so that something is always
+ *  counted. Few on purpose, or people stop looking; a doubtful reading is always asked about. */
+export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[]): Map<number, Peticion> {
+  const pedidas = new Map<number, Peticion>();
+  const quedan = { ...MAX_POR_TIPO };
+  const pedir = (i: number, tipo: Peticion['tipo'], motivo: string) => {
+    if (pedidas.has(i) || pedidas.size >= MAX_PETICIONES || !quedan[tipo]) return;
+    quedan[tipo] -= 1;
+    pedidas.set(i, { tipo, motivo });
+  };
   const porImporte = lineas.map((l, i) => ({ l, i })).sort((a, b) => (b.l.importe ?? 0) - (a.l.importe ?? 0));
-  for (const { l, i } of porImporte)
-    if (elegidas.size < MAX_A_CIEGAS && fallos.includes(claveProducto(l))) elegidas.set(i, 'fallo');
-  for (const { i } of porImporte) if (elegidas.size < MAX_A_CIEGAS && !elegidas.has(i)) elegidas.set(i, 'importe');
+  const dudosa = (l: LineaLeida) => l.confianza < CONFIANZA_MINIMA;
+  const claras = porImporte.filter(({ l }) => !dudosa(l));
+
+  for (const { l, i } of claras) {
+    const f = historial.find((x) => x.clave === claveProducto(l));
+    if (f && f.faltaron > 0) pedir(i, 'contar', `La última vez ${f.faltaron === 1 ? 'faltó 1' : `faltaron ${cantidad(f.faltaron)}`}`);
+    else if (f) pedir(i, 'foto', `La última vez ${f.danadas === 1 ? 'llegó 1 dañada' : `llegaron ${cantidad(f.danadas)} dañadas`}`);
+  }
+  if (quedan.contar === MAX_POR_TIPO.contar)
+    for (const { i } of claras) if (quedan.contar === MAX_POR_TIPO.contar) pedir(i, 'contar', 'De lo más caro de la entrega');
+  for (const { l, i } of claras) if (l.fresco && !l.caducidad) pedir(i, 'caducidad', 'Es fresco y el albarán no trae la fecha');
   lineas.forEach((l, i) => {
-    if (l.confianza < CONFIANZA_MINIMA && !elegidas.has(i)) elegidas.set(i, 'lectura');
+    if (dudosa(l)) pedidas.set(i, { tipo: 'contar', motivo: 'No se lee bien en el albarán' });
   });
-  return elegidas;
+  return pedidas;
 }
 
 export const euros = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
@@ -117,4 +143,18 @@ export function fechaIso(texto: string | null | undefined): string | null {
   if (!a) return null;
   const f = new Date(Date.UTC(a, m - 1, d));
   return f.getUTCMonth() === m - 1 && f.getUTCDate() === d ? f.toISOString().slice(0, 10) : null;
+}
+
+/** Check digit of EAN-8, UPC-A, EAN-13 and ITF-14: a misread code almost never passes it. */
+export function eanValido(t: string): boolean {
+  if (!/^(\d{8}|\d{12,14})$/.test(t)) return false;
+  const suma = [...t].reverse().reduce((s, c, i) => s + Number(c) * (i % 2 ? 3 : 1), 0);
+  return suma % 10 === 0;
+}
+
+/** Every figure in the assistant's answer has to be in what it was given. */
+export function cifrasRespaldadas(respuesta: string, contexto: string): boolean {
+  const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((c) => c.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace(/^0+(?=\d)/, ''));
+  const conocidas = new Set(cifras(contexto).flatMap((c) => [c, String(Number(c))]));
+  return cifras(respuesta).every((c) => conocidas.has(c) || conocidas.has(String(Number(c))));
 }

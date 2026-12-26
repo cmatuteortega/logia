@@ -6,3 +6,4 @@ dist-landing
 *.tsbuildinfo
 supabase/.temp
 supabase/functions/.env
+tarjetas.html

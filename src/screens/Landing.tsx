@@ -1,13 +1,15 @@
 import AIInputBar from '../components/AIInputBar';
 import { IconBell, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
-import { ActionRow, Estado, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
+import { ActionRow, Vacio, Estado, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
 import type { FilaRecepcion } from './Recepciones';
-import type { Usuario } from '../services/auth';
+import type { Usuario } from '../datos/tipos';
 
 export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | null;
 
 type Props = {
   usuario: Usuario;
+  /** Whether anything on this phone has not reached the server yet. */
+  envio: { texto: string; alerta: boolean } | null;
   hoy: FilaRecepcion[];
   notifCount: number;
   revisarCount: number;
@@ -34,15 +36,16 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 56, padding: '6px 4px 6px 16px', flexShrink: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <h1 style={{ margin: 0, font: '600 20px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>
-            {p.usuario.muelle}
+            {p.usuario.tienda}
           </h1>
           <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-            {p.usuario.nombre} · Alba Fresh
+            {p.usuario.nombre} · {p.usuario.cadena}
+            {p.envio && <span style={{ color: p.envio.alerta ? 'var(--destructive)' : undefined }}> · {p.envio.texto}</span>}
           </div>
         </div>
         <IconButton onClick={p.onNotif} label={`Notificaciones, ${p.notifCount} nuevas`}>
           <IconBell />
-          <span
+          {p.notifCount > 0 && <span
             style={{
               position: 'absolute',
               top: 5,
@@ -59,7 +62,7 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             }}
           >
             {p.notifCount}
-          </span>
+          </span>}
         </IconButton>
         <IconButton onClick={p.onMenu} label="Tu cuenta">
           <IconCuenta />
@@ -68,20 +71,20 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
 
       <div className="no-shrink" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 16px 12px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <ActionRow
+          {p.usuario.tienda_id && <ActionRow
             primary
             current={seccion === 'recepcionar'}
             onClick={p.onRecepcionar}
             icon={<IconRecepcionar size={28} />}
             title="Recepcionar"
             desc="Foto del albarán"
-          />
+          />}
           <ActionRow
             current={seccion === 'revisar'}
             onClick={p.onRevisar}
             icon={<IconRevisar size={28} />}
             title="Revisar"
-            desc="Cantidades y fechas"
+            desc={p.usuario.oficina ? 'Cantidades, fechas y reclamaciones' : 'Cantidades y fechas'}
             count={p.revisarCount}
             countTono="alerta"
           />
@@ -89,8 +92,8 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             current={seccion === 'roturar'}
             onClick={p.onRoturar}
             icon={<IconRotura size={28} />}
-            title="Roturar"
-            desc="Balda o conductor"
+            title={p.usuario.tienda_id ? 'Roturar' : 'Roturas'}
+            desc={p.usuario.tienda_id ? 'Balda, conductor o merma' : 'Por aprobar'}
             count={p.roturaCount}
           />
         </div>
@@ -98,14 +101,14 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
         {!menu && (
           <div style={{ marginTop: 12 }}>
             <SectionTitle right={<LinkButton onClick={p.onRecepciones}>Ver todas</LinkButton>}>
-              Hoy en el muelle
+              {p.usuario.tienda_id ? 'Hoy en el muelle' : 'Hoy en las tiendas'}
             </SectionTitle>
             {p.hoy.map((r, i) => (
               <ListRow
-                key={r.albaran}
+                key={r.id}
                 onClick={r.onOpen}
                 title={r.proveedor}
-                sub={`${r.albaran} · ${r.detalle}`}
+                sub={[r.albaran, r.detalle].filter(Boolean).join(' · ')}
                 right={
                   <Estado tono={r.tono} meta={r.hora}>
                     {r.estado}
@@ -114,6 +117,7 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
                 last={i === p.hoy.length - 1}
               />
             ))}
+            {!p.hoy.length && <Vacio>Todavía no ha entrado nada hoy.</Vacio>}
           </div>
         )}
       </div>

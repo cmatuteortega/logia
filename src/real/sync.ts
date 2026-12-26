@@ -1,15 +1,18 @@
-import { elegirConteo, type AlbaranLeido } from '../../supabase/functions/_shared/reglas';
-import { borrar, cambiar, editar, escuchar, todos, una, type Entrega } from './almacen';
-import { db, ErrorLectura, leer } from './supabase';
+import { ErrorLectura } from '../datos/fuente';
+import { conLectura } from '../datos/lectura';
+import type { FotoRef, Usuario } from '../datos/tipos';
+import { borrar, cambiar, editar, todos, una } from './almacen';
+import { refrescar } from './copia';
+import { db, leer } from './supabase';
 
 const CADA_MS = 30_000;
+const COPIA_CADA_MS = 60_000;
 const GUARDA_DIAS = 7;
 
-export type EstadoSync = { pendientes: number; errores: number; enviando: boolean };
-
-let usuario: string | null = null;
+let usuario: Usuario | null = null;
 let enviando = false;
 let repetir = false;
+let traerDespues = false;
 let espera: number | undefined;
 
 /** The server got it and said no. Repeating it as it is would not help. A 409 is two
@@ -47,33 +50,16 @@ async function leerPendientes(u: string) {
   }
 }
 
-function conLectura(r: AlbaranLeido): Partial<Entrega> {
-  const conteo = elegirConteo(r.lineas, r.fallos);
-  return {
-    proveedor: r.proveedor,
-    numero: r.numero,
-    fecha: r.fecha,
-    estado: 'en_curso',
-    lineas: r.lineas.map((l, i) => ({
-      ...l,
-      id: crypto.randomUUID(),
-      contado: null,
-      danado: 0,
-      modo: null,
-      corregida: false,
-      conteo: conteo.get(i) ?? null,
-    })),
-  };
-}
-
-async function subirEntregas(u: string) {
+async function subirEntregas(u: string): Promise<boolean> {
+  let algo = false;
   let cerradas = 0;
   for (const e of await todos('entregas', u)) {
     if (e.rev <= e.revSubida || e.error) continue;
-    const { usuario: _u, revSubida: _r, ilegible: _i, error: _e, ...p } = e;
+    const { usuario: _u, revSubida: _r, ilegible: _i, error: _e, aqui: _a, ...p } = e;
     const { error, status } = await db.rpc('guardar_entrega', { p });
     if (!error) {
       await cambiar('entregas', e.id, (x) => ({ ...x, revSubida: Math.max(x.revSubida, e.rev) }));
+      algo = true;
       if (e.estado === 'cerrada') cerradas += 1;
       continue;
     }
@@ -82,27 +68,66 @@ async function subirEntregas(u: string) {
     await cambiar('entregas', e.id, (x) => ({ ...x, error: motivo }));
   }
   // Only a nudge: if it does not arrive, the agent's own schedule picks the claim up.
-  if (cerradas) void db.functions.invoke('agente', { body: {} }).catch(() => {});
+  if (cerradas) avisarAgente();
+  return algo;
 }
 
-async function subirOperaciones(u: string) {
+export const avisarAgente = () => void db.functions.invoke('agente', { body: {} }).catch(() => {});
+
+async function subirOperaciones(u: string): Promise<boolean> {
+  let algo = false;
+  let revisadas = false;
   const ops = (await todos('operaciones', u)).sort((a, b) => a.creada_at.localeCompare(b.creada_at));
   for (const o of ops) {
-    if (o.error) continue;
+    if (o.error || o.subida) continue;
+    // About a delivery the server does not have as it is here: it would be refused.
+    const antes = (await todos('entregas', u)).find(
+      (e) => e.rev > e.revSubida && (e.id === o.args.p?.entrega_id || e.lineas.some((l) => l.id === o.args.linea)),
+    );
+    if (antes) {
+      repetir ||= !antes.error;
+      continue;
+    }
     const { error, status } = await db.rpc(o.rpc, o.args);
     if (!error) {
-      await borrar('operaciones', o.id);
+      algo = true;
+      revisadas ||= o.rpc === 'revisar_linea';
+      // Kept until the local copy shows its effect, or the screen would jump back.
+      await cambiar('operaciones', o.id, (x) => ({ ...x, subida: true }));
       continue;
     }
     const motivo = rechazo(error, status);
     if (!motivo) throw new SinConexion();
     await cambiar('operaciones', o.id, (x) => ({ ...x, error: motivo }));
   }
+  // A review may have changed the figures of a claim: its text has to follow.
+  if (revisadas) avisarAgente();
+  return algo;
+}
+
+/** Brings the server's view, and only then forgets what was sent. */
+async function ponerAlDia(u: Usuario, yaMismo: boolean) {
+  const enviadas = (await todos('operaciones', u.id)).filter((o) => o.subida);
+  const copia = await una('copia', u.id);
+  if (!yaMismo && !enviadas.length && copia && Date.now() - copia.at < COPIA_CADA_MS) return;
+  try {
+    await refrescar(u);
+  } catch {
+    throw new SinConexion();
+  }
+  for (const o of enviadas) {
+    await borrar('operaciones', o.id);
+    // From here on its photos come from the server.
+    for (const f of (o.args.p?.fotos ?? []) as FotoRef[]) if ((await una('fotos', f.id))?.subida) await borrar('fotos', f.id);
+  }
 }
 
 async function limpiar(u: string) {
   const limite = new Date(Date.now() - GUARDA_DIAS * 86_400_000).toISOString();
-  const viejas = (await todos('entregas', u)).filter((e) => e.cerrada_at && e.cerrada_at < limite && e.rev === e.revSubida);
+  const viejas = (await todos('entregas', u)).filter((e) => {
+    const fin = e.estado === 'descartada' ? e.iniciada_at : e.cerrada_at;
+    return fin && fin < limite && e.rev === e.revSubida;
+  });
   for (const e of viejas) {
     const fotos = await Promise.all(e.fotos.map((f) => una('fotos', f.id)));
     if (fotos.some((f) => f && !f.subida)) continue;
@@ -112,10 +137,11 @@ async function limpiar(u: string) {
 }
 
 /** One pass at a time. The next one is never far, so an error just ends this one. */
-export async function sincronizar(): Promise<void> {
+export async function sincronizar(traer = false): Promise<void> {
   if (!usuario) return;
   if (enviando) {
     repetir = true;
+    traerDespues ||= traer;
     return;
   }
   enviando = true;
@@ -123,19 +149,21 @@ export async function sincronizar(): Promise<void> {
   try {
     // Someone else's session must not upload this person's work under their name.
     const { data } = await db.auth.getSession();
-    if (data.session?.user.id !== u) return;
+    if (data.session?.user.id !== u.id) return;
     // Reading first: the person is waiting for it.
-    await leerPendientes(u);
-    await subirFotos(u);
-    await subirEntregas(u);
-    await subirOperaciones(u);
+    await leerPendientes(u.id);
+    await subirFotos(u.id);
+    const entregas = await subirEntregas(u.id);
+    const operaciones = await subirOperaciones(u.id);
+    await ponerAlDia(u, traer || entregas || operaciones);
   } catch (e) {
     if (!(e instanceof SinConexion)) console.error('sync', e);
   } finally {
     enviando = false;
     if (repetir) {
-      repetir = false;
-      void sincronizar();
+      const t = traerDespues;
+      repetir = traerDespues = false;
+      void sincronizar(t);
     }
   }
 }
@@ -146,13 +174,14 @@ export function pronto(ms = 1500) {
   espera = window.setTimeout(() => void sincronizar(), ms);
 }
 
-export function arrancar(u: string): () => void {
+export function arrancar(u: Usuario): () => void {
   usuario = u;
   void navigator.storage?.persist?.().catch(() => false);
-  void limpiar(u).catch(() => {});
-  void sincronizar();
+  void limpiar(u.id).catch(() => {});
+  void sincronizar(true);
   const id = window.setInterval(() => void sincronizar(), CADA_MS);
-  const ya = () => void sincronizar();
+  // Someone is looking again: what others have done meanwhile matters now.
+  const ya = () => void (document.visibilityState === 'visible' && sincronizar(true));
   window.addEventListener('online', ya);
   document.addEventListener('visibilitychange', ya);
   return () => {
@@ -164,22 +193,9 @@ export function arrancar(u: string): () => void {
   };
 }
 
-export async function estadoSync(u: string): Promise<EstadoSync> {
-  const [entregas, ops, fotos] = await Promise.all([todos('entregas', u), todos('operaciones', u), todos('fotos', u)]);
-  const items = [
-    ...entregas.filter((e) => e.rev > e.revSubida),
-    ...ops,
-    ...fotos.filter((f) => !f.subida),
-  ];
-  const errores = items.filter((i) => i.error).length;
-  return { pendientes: items.length - errores, errores, enviando };
-}
-
 /** A person asks to try again what the server had refused. */
 export async function reintentar(u: string) {
   for (const t of ['entregas', 'operaciones', 'fotos'] as const)
     for (const x of await todos(t, u)) if (x.error) await cambiar(t, x.id, (v) => ({ ...v, error: null }));
-  await sincronizar();
+  await sincronizar(true);
 }
-
-export { escuchar };

@@ -1,25 +1,35 @@
+import { useState } from 'react';
 import UI from '../ds';
+import Camera from './Camera';
 import Header from '../components/Header';
-import { IconCheck, IconEtiqueta, IconFlag, IconRotura, IconWarning } from '../components/icons';
-import { Body, Button, Estado, Footer, IconButton, ListRow, RADIUS } from '../components/ui';
-import type { Albaran } from '../services/reception';
-import type { LineaEstado } from '../data/fixtures';
+import { IconCheck, IconDestello, IconFlag, IconRotura, IconWarning } from '../components/icons';
+import { Aviso, Body, Button, Estado, Footer, Foto, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
+import { useFuente } from '../datos/fuente';
+import { cadTexto, conIncidencia, estadoLinea } from '../datos/logica';
+import type { Entrega, Linea } from '../datos/tipos';
+import { cantidad } from '../../supabase/functions/_shared/reglas';
 
 type Props = {
-  albaran: Albaran;
-  lineas: LineaEstado[];
-  sample: boolean;
-  onRetry: () => void;
-  flagged: boolean;
+  entrega: Entrega;
   onBack: () => void;
   onToggleFlag: () => void;
-  onScan: (index: number) => void;
+  onLinea: (id: string) => void;
+  onNueva: () => void;
+  onDatos: () => void;
+  onAceptar: (ids: string[]) => void;
   onRotura: () => void;
+  onDescartar: () => void;
   onClose: () => void;
 };
 
-function Marca({ linea, index }: { linea: LineaEstado; index: number }) {
-  const exact = linea.real === linea.esperado;
+const PIDE = { contar: 'Contar', caducidad: 'Foto de la fecha', foto: 'Foto del estado' };
+
+/** "24 cajas 4 kg", or "24 × 5 kg" when the format does not name the box. */
+const formato = (n: number, unidad: string) => `${cantidad(n)} ${/caja/i.test(unidad) ? (n === 1 ? unidad.replace(/cajas/i, 'caja') : unidad.replace(/caja(?!s)/i, 'cajas')) : `${n === 1 ? 'caja' : 'cajas'}${unidad ? ` · ${unidad}` : ''}`}`;
+
+function Marca({ linea, index }: { linea: Linea; index: number }) {
+  const hecha = linea.contado !== null;
+  const mal = conIncidencia(linea);
   return (
     <span
       style={{
@@ -28,115 +38,176 @@ function Marca({ linea, index }: { linea: LineaEstado; index: number }) {
         display: 'flex',
         justifyContent: 'center',
         font: '500 15px/1 var(--font-mono)',
-        color: !linea.done ? 'var(--muted-foreground)' : exact ? 'var(--primary)' : 'var(--destructive)',
+        color: !hecha ? 'var(--muted-foreground)' : mal ? 'var(--destructive)' : 'var(--primary)',
       }}
     >
-      {!linea.done ? index + 1 : exact ? <IconCheck size={22} strokeWidth={2.25} /> : <IconWarning size={22} />}
+      {!hecha ? index + 1 : mal ? <IconWarning size={22} /> : <IconCheck size={22} strokeWidth={2.25} />}
     </span>
   );
 }
 
-const diferencia = (l: LineaEstado) => {
-  const d = l.real - l.esperado;
-  return d === 0 ? 'Correcta' : d < 0 ? `${d === -1 ? 'Falta' : 'Faltan'} ${-d}` : `${d === 1 ? 'Sobra' : 'Sobran'} ${d}`;
-};
-
-export default function Lineas({ albaran, lineas, sample, onRetry, flagged, onBack, onToggleFlag, onScan, onRotura, onClose }: Props) {
-  const done = lineas.filter((l) => l.done).length;
-  const incidencias = lineas.filter((l) => l.done && l.real !== l.esperado).length;
+export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva, onDatos, onAceptar, onRotura, onDescartar, onClose }: Props) {
+  const fuente = useFuente();
+  const [camara, setCamara] = useState(false);
+  const [seguro, setSeguro] = useState(false);
+  const { lineas } = entrega;
+  const porLeer = entrega.estado === 'por_leer';
   const total = lineas.length;
-  const pend = total - done;
+  const pend = lineas.filter((l) => l.contado === null).length;
+  const done = total - pend;
+  const incidencias = lineas.filter(conIncidencia).length;
+  const pedidas = lineas.filter((l) => l.peticion);
+  const resto = lineas.filter((l) => !l.peticion);
+  const aceptables = resto.filter((l) => l.contado === null).map((l) => l.id);
+
+  const fila = (l: Linea, last: boolean) => {
+    const hecha = l.contado !== null;
+    const e = estadoLinea(l);
+    // A blind count is only blind if the expected figure is nowhere on screen.
+    const oculta = !hecha && l.peticion?.tipo === 'contar';
+    return (
+      <ListRow
+        key={l.id}
+        onClick={() => onLinea(l.id)}
+        chevron={false}
+        lead={<Marca linea={l} index={lineas.indexOf(l)} />}
+        title={l.nombre}
+        sub={
+          hecha
+            ? `${cantidad(l.contado!)} de ${formato(l.esperado, l.unidad)}${l.caducidad ? ` · cad. ${cadTexto(l.caducidad)}` : ''}`
+            : l.peticion
+              ? `${l.peticion.motivo}${oculta ? '' : ` · ${formato(l.esperado, l.unidad)}`}`
+              : `${formato(l.esperado, l.unidad)} previstas`
+        }
+        right={hecha || l.danado > 0 ? <Estado tono={e.tono}>{e.texto}</Estado> : l.peticion && <Estado tono="activo">{PIDE[l.peticion.tipo]}</Estado>}
+        action={
+          !hecha &&
+          !l.peticion && (
+            <IconButton
+              onClick={() => onAceptar([l.id])}
+              label={`Aceptar ${l.nombre}`}
+              color="var(--primary)"
+              className="press"
+              style={{ border: '1px solid var(--border)', background: 'var(--card)' }}
+            >
+              <IconCheck size={22} strokeWidth={2.25} />
+            </IconButton>
+          )
+        }
+        last={last}
+      />
+    );
+  };
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header
         onBack={onBack}
-        title={albaran.proveedor}
-        sub={`${albaran.numero} · ${albaran.fecha} · ${albaran.palets}`}
+        title={entrega.proveedor || (porLeer ? 'Recepción nueva' : 'Proveedor sin nombre')}
+        sub={[entrega.numero, entrega.fecha, entrega.palets !== null && `${entrega.palets} ${entrega.palets === 1 ? 'palet' : 'palets'}`].filter(Boolean).join(' · ')}
         right={
           <IconButton
             onClick={onToggleFlag}
             label="Marcar para el responsable"
-            pressed={flagged}
-            color={flagged ? 'var(--destructive)' : 'var(--muted-foreground)'}
+            pressed={entrega.marcada}
+            color={entrega.marcada ? 'var(--destructive)' : 'var(--muted-foreground)'}
           >
             <IconFlag />
           </IconButton>
         }
       />
 
-      {sample && (
-        <div
-          style={{
-            margin: '6px 16px 0',
-            padding: '12px 12px 12px 16px',
-            borderRadius: RADIUS,
-            background: 'var(--destructive-soft)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ font: '600 15px/1.2 var(--font-sans)', color: 'var(--destructive)' }}>Datos de ejemplo</div>
-            <div style={{ font: '400 13px/1.35 var(--font-sans)', color: 'var(--foreground)' }}>
-              No se ha leído tu albarán. Estas líneas no son reales.
-            </div>
-          </div>
-          <Button onClick={onRetry} variant="danger" style={{ height: 44, padding: '0 14px', fontSize: 14, flexShrink: 0 }}>
-            Repetir foto
-          </Button>
+      {entrega.error && (
+        <div style={{ margin: '6px 16px 0' }}>
+          <Aviso tono="alerta" titulo="El servidor no ha aceptado esta recepción">
+            Sigue guardada en este móvil. {entrega.error}
+          </Aviso>
         </div>
       )}
 
-      <div style={{ padding: '14px 16px 6px', display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', font: '600 15px/1.2 var(--font-sans)' }}>
-          <div style={{ color: 'var(--foreground)' }}>
-            {done} de {total} líneas
-          </div>
-          {incidencias > 0 && (
-            <div style={{ fontSize: 13, color: 'var(--destructive)' }}>
-              {incidencias === 1 ? '1 incidencia' : `${incidencias} incidencias`}
+      {total > 0 && (
+        <div style={{ padding: '14px 16px 6px', display: 'flex', flexDirection: 'column', gap: 10, flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', font: '600 15px/1.2 var(--font-sans)' }}>
+            <div style={{ color: 'var(--foreground)' }}>
+              {done} de {total} líneas
             </div>
-          )}
+            {incidencias > 0 && (
+              <div style={{ fontSize: 13, color: 'var(--destructive)' }}>
+                {incidencias === 1 ? '1 incidencia' : `${incidencias} incidencias`}
+              </div>
+            )}
+          </div>
+          <UI.Progress value={Math.round((done / total) * 100)} />
         </div>
-        <UI.Progress value={total ? Math.round((done / total) * 100) : 0} />
-      </div>
+      )}
 
-      <Body gap={0}>
-        {lineas.map((l, i) => (
-          <ListRow
-            key={i}
-            onClick={() => onScan(i)}
-            chevron={false}
-            lead={<Marca linea={l} index={i} />}
-            title={l.name}
-            sub={
-              l.done
-                ? `${l.real} de ${l.esperado} ${l.unidad}${l.cad ? ` · cad. ${l.cad}` : ''}`
-                : `${l.esperado} ${l.unidad} previstas`
-            }
-            right={
-              l.done ? (
-                <Estado tono={l.real === l.esperado ? 'activo' : 'alerta'}>{diferencia(l)}</Estado>
-              ) : (
-                <IconEtiqueta />
-              )
-            }
-            last={i === total - 1}
-          />
-        ))}
+      <Body gap={14}>
+        {porLeer && (
+          <>
+            {entrega.ilegible ? (
+              <Aviso tono="alerta" titulo="No se ha podido leer el albarán">
+                La foto está guardada. Repítela con más luz o apunta las líneas a mano.
+              </Aviso>
+            ) : (
+              <Aviso titulo={fuente.cola.online ? 'Leyendo el albarán…' : 'Sin conexión: se leerá al recuperarla'} accion={fuente.cola.online && <UI.Spinner />}>
+                La foto ya está guardada. Puedes seguir con otra cosa.
+              </Aviso>
+            )}
+            <Foto foto={entrega.fotos[0]} alt="Albarán" size={220} />
+          </>
+        )}
+        {pedidas.length > 0 && (
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <IconDestello />
+              <SectionTitle>Alba te pide</SectionTitle>
+            </div>
+            {pedidas.map((l, i) => fila(l, i === pedidas.length - 1))}
+          </div>
+        )}
+        {resto.length > 0 && (
+          <div>
+            <SectionTitle right={aceptables.length > 1 && <LinkButton onClick={() => onAceptar(aceptables)}>Aceptar las {aceptables.length}</LinkButton>}>
+              {pedidas.length ? 'El resto' : 'Líneas'}
+            </SectionTitle>
+            {resto.map((l, i) => fila(l, i === resto.length - 1))}
+          </div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
+          <LinkButton onClick={onNueva}>Añadir una línea</LinkButton>
+          {!porLeer && <LinkButton onClick={onDatos}>Corregir el albarán</LinkButton>}
+          <LinkButton onClick={() => (seguro ? onDescartar() : setSeguro(true))}>{seguro ? '¿Seguro? Descartar' : 'Descartar'}</LinkButton>
+        </div>
       </Body>
 
       <Footer>
-        <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />}>
-          Rotura
-        </Button>
-        <Button onClick={onClose} variant={pend === 0 ? 'primary' : 'secondary'} style={{ flex: 1, padding: '0 8px' }}>
-          {pend === 0 ? 'Cerrar recepción' : `Cerrar con ${pend} sin escanear`}
-        </Button>
+        {porLeer ? (
+          <Button onClick={() => setCamara(true)} variant={entrega.ilegible ? 'primary' : 'secondary'} style={{ flex: 1 }}>
+            Repetir foto
+          </Button>
+        ) : (
+          <>
+            <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />}>
+              Rotura
+            </Button>
+            <Button onClick={onClose} disabled={!total} variant={pend === 0 ? 'primary' : 'secondary'} style={{ flex: 1, padding: '0 8px' }}>
+              {pend === 0 ? 'Cerrar recepción' : `Cerrar con ${pend} sin comprobar`}
+            </Button>
+          </>
+        )}
       </Footer>
+      {camara && (
+        <Camera
+          mode="albaran"
+          title="Albarán"
+          subtitle="Una sola foto"
+          onBack={() => setCamara(false)}
+          onShoot={(b) => {
+            setCamara(false);
+            if (b) void fuente.repetirFoto(entrega.id, b);
+          }}
+        />
+      )}
     </div>
   );
 }

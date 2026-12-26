@@ -1,15 +1,35 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { elegirConteo, entradaValida, fechaIso, redactarReclamacion } from '../supabase/functions/_shared/reglas.ts';
+import { cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion } from '../supabase/functions/_shared/reglas.ts';
 
-const l = (nombre, importe, confianza = 1) => ({
-  nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, confianza,
+const l = (nombre, importe, x = {}) => ({
+  nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
 });
 
-test('se cuenta lo que falló antes y lo más caro, como mucho tres, y todo lo dudoso', () => {
-  const lineas = [l('Lima', 1), l('Mango', 90), l('Kiwi', 80), l('Pera', 70), l('Uva', 2, 0.3)];
-  const r = elegirConteo(lineas, ['lima']);
-  assert.deepEqual([...r].sort((a, b) => a[0] - b[0]), [[0, 'fallo'], [1, 'importe'], [2, 'importe'], [4, 'lectura']]);
+const pide = (lineas, historial = []) =>
+  [...elegirPeticiones(lineas, historial)].sort((a, b) => a[0] - b[0]).map(([i, p]) => [i, p.tipo]);
+
+test('el agente pide lo que falló, la fecha de lo fresco y contar algo caro', () => {
+  const lineas = [l('Lima', 1), l('Mango', 90), l('Kiwi', 80, { fresco: true }), l('Pera', 70), l('Uva', 2, { confianza: 0.3 })];
+  assert.deepEqual(pide(lineas), [[1, 'contar'], [2, 'caducidad'], [4, 'contar']]);
+  const historial = [{ clave: 'lima', faltaron: 2, danadas: 0 }, { clave: 'pera', faltaron: 0, danadas: 3 }];
+  assert.deepEqual(pide(lineas, historial), [[0, 'contar'], [2, 'caducidad'], [3, 'foto'], [4, 'contar']]);
+  assert.match(elegirPeticiones(lineas, historial).get(0).motivo, /faltaron 2/);
+});
+
+test('como mucho cuatro peticiones, sin contar lo que no se lee', () => {
+  const frescas = Array.from({ length: 12 }, (_, i) => l(`F${i}`, i, { fresco: true }));
+  const historial = frescas.map((x) => ({ clave: x.nombre.toLowerCase(), faltaron: 1, danadas: 0 }));
+  assert.equal(pide(frescas, historial).length, 4);
+  assert.equal(pide(frescas.map((x) => ({ ...x, confianza: 0.1 }))).length, 12);
+});
+
+test('un código de barras mal leído no pasa y una cifra inventada tampoco', () => {
+  for (const t of ['8412345678905', '96385074']) assert.ok(eanValido(t));
+  for (const t of ['8412345678906', '123', '']) assert.ok(!eanValido(t));
+  const datos = 'Mango: llegaron 9 de 10. Por enviar: 1.248,50 €. Factura 05';
+  for (const t of ['Faltó mango: 9 de 10.', 'Son 1248,50 €', 'Nada pendiente', 'La 5']) assert.ok(cifrasRespaldadas(t, datos), t);
+  for (const t of ['Faltan 3 cajas', 'Son 1.249 €']) assert.ok(!cifrasRespaldadas(t, datos), t);
 });
 
 test('una fecha que no existe o no se entiende queda sin leer', () => {

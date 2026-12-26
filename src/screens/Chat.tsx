@@ -2,26 +2,28 @@ import { useEffect, useRef } from 'react';
 import UI from '../ds';
 import AIInputBar from '../components/AIInputBar';
 import Header from '../components/Header';
-import { RADIUS } from '../components/ui';
-import type { Usuario } from '../services/auth';
-import type { AssistantTurn } from '../services/reception';
+import { Button, RADIUS } from '../components/ui';
+import { useFuente } from '../datos/fuente';
+import type { Turno, Usuario } from '../datos/tipos';
 
-const greeting = (u: Usuario): AssistantTurn => ({
+const greeting = (u: Usuario): Turno => ({
   role: 'ai',
-  text: `Hola ${u.nombre.split(' ')[0]}. Puedo consultar albaranes, discrepancias, caducidades y roturas del ${u.muelle}.`,
+  text: `Hola ${u.nombre.split(' ')[0]}. Puedo consultar albaranes, discrepancias, caducidades${u.oficina ? ', reclamaciones' : ''} y roturas de ${u.tienda_id ? u.tienda : 'todas las tiendas'}.`,
 });
 
 type Props = {
   usuario: Usuario;
-  messages: AssistantTurn[];
+  messages: Turno[];
   thinking: boolean;
   draft: string;
   onDraft: (v: string) => void;
   onSend: () => void;
   onBack: () => void;
+  onFicha: (f: NonNullable<Turno['fichas']>[number]) => void;
 };
 
-export default function Chat({ usuario, messages, thinking, draft, onDraft, onSend, onBack }: Props) {
+export default function Chat({ usuario, messages, thinking, draft, onDraft, onSend, onBack, onFicha }: Props) {
+  const { demo } = useFuente();
   const list = messages.length ? messages : [greeting(usuario)];
   const end = useRef<HTMLDivElement>(null);
 
@@ -31,7 +33,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
-      <Header onBack={onBack} title="Asistente Alba" sub="Demostración con datos de ejemplo" />
+      <Header onBack={onBack} title="Asistente Alba" sub={demo ? 'Demostración con datos de ejemplo' : 'Responde con lo registrado en la app'} />
 
       <div
         className="no-shrink"
@@ -48,7 +50,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
         {list.map((m, i) => {
           const mine = m.role === 'user';
           return (
-            <div key={i} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+            <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', gap: 8 }}>
               <div
                 style={{
                   maxWidth: '85%',
@@ -59,6 +61,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
                   border: `1px solid ${mine ? 'var(--primary)' : 'var(--border)'}`,
                   font: '400 15px/1.45 var(--font-sans)',
                   textWrap: 'pretty',
+                  whiteSpace: 'pre-wrap',
                 }}
               >
                 {m.sample && (
@@ -68,6 +71,11 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
                 )}
                 {m.text}
               </div>
+              {m.fichas?.map((f) => (
+                <Button key={f.tipo + f.id} onClick={() => onFicha(f)} variant="secondary" style={{ height: 44, padding: '0 14px', fontSize: 14, maxWidth: '85%' }}>
+                  {f.titulo}
+                </Button>
+              ))}
             </div>
           );
         })}

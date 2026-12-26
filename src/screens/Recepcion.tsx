@@ -1,53 +1,57 @@
 import Header from '../components/Header';
 import { IconCheck, IconEtiqueta, IconRevisar, IconRotura, IconWarning } from '../components/icons';
-import { Body, Button, Dato, Estado, Footer, Foto, ListRow, Marca, SectionTitle } from '../components/ui';
-import {
-  diaTexto,
-  estadoLinea,
-  estadoRecepcion,
-  nombreProducto,
-  porRevisar,
-  type Datos,
-  type Diferencia,
-  type LineaRecibida,
-  type RecepcionCerrada,
-} from '../data/demo';
+import { Aviso, Body, Button, Dato, Estado, Footer, Foto, ListRow, Marca, SectionTitle } from '../components/ui';
+import { cantidad } from '../../supabase/functions/_shared/reglas';
+import { cadTexto, contadoDe, danadoDe, diaTexto, estadoEntrega, estadoLinea, hora, porRevisar, type Diferencia } from '../datos/logica';
+import type { Datos, Entrega, Linea } from '../datos/tipos';
 
 type Props = {
   datos: Datos;
-  recepcion: RecepcionCerrada;
+  entrega: Entrega;
   onBack: () => void;
   onProducto: (id: string) => void;
   onDiferencia: (d: Diferencia) => void;
-  onRotura: () => void;
+  /** Missing when this person cannot record one here. */
+  onRotura?: () => void;
 };
 
-export default function Recepcion({ datos, recepcion, onBack, onProducto, onDiferencia, onRotura }: Props) {
-  const pendientes = recepcion.lineas.filter(porRevisar);
-  const resto = recepcion.lineas.filter((l) => !porRevisar(l));
-  const escaneadas = recepcion.lineas.filter((l) => !l.sinEscanear).length;
+export default function Recepcion({ datos, entrega, onBack, onProducto, onDiferencia, onRotura }: Props) {
+  const tienda = Object.keys(datos.tiendas).length > 1 && datos.tiendas[entrega.tienda_id];
+  const pendientes = entrega.lineas.filter((l) => porRevisar(entrega, l));
+  const resto = entrega.lineas.filter((l) => !porRevisar(entrega, l));
+  const comprobadas = entrega.lineas.filter((l) => l.contado !== null).length;
+  const documento = entrega.fotos.find((f) => f.tipo === 'albaran');
+  const evidencias = entrega.fotos.filter((f) => f.tipo === 'incidencia');
 
-  const lista = (lineas: LineaRecibida[]) =>
+  const lista = (lineas: Linea[]) =>
     lineas.map((l, i) => {
       const e = estadoLinea(l);
-      const pendiente = porRevisar(l);
+      const pendiente = porRevisar(entrega, l);
+      const { producto_id } = l;
+      const contado = contadoDe(l);
       return (
         <ListRow
-          key={l.producto}
-          onClick={() => onProducto(l.producto)}
+          key={l.id}
+          onClick={producto_id ? () => onProducto(producto_id) : undefined}
           lead={
             <Marca color={pendiente ? 'var(--destructive)' : e.tono === 'activo' ? 'var(--primary)' : 'var(--muted-foreground)'}>
               {pendiente ? (
                 <IconWarning size={22} />
-              ) : l.sinEscanear ? (
+              ) : contado === null ? (
                 <IconEtiqueta size={22} />
               ) : (
                 <IconCheck size={22} strokeWidth={2.25} />
               )}
             </Marca>
           }
-          title={nombreProducto(datos, l.producto)}
-          sub={l.sinEscanear ? `${l.esperado} cajas previstas` : `${l.real} de ${l.esperado} cajas`}
+          title={l.nombre}
+          sub={[
+            contado === null ? `${cantidad(l.esperado)} cajas previstas` : `${cantidad(contado)} de ${cantidad(l.esperado)} cajas`,
+            danadoDe(l) > 0 && `${cantidad(danadoDe(l))} mal`,
+            l.caducidad && `cad. ${cadTexto(l.caducidad)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           right={<Estado tono={e.tono}>{e.texto}</Estado>}
           last={i === lineas.length - 1}
         />
@@ -58,16 +62,22 @@ export default function Recepcion({ datos, recepcion, onBack, onProducto, onDife
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header
         onBack={onBack}
-        title={recepcion.proveedor}
-        sub={`${recepcion.albaran} · ${diaTexto(recepcion.dia)} ${recepcion.hora}`}
+        title={entrega.proveedor || 'Proveedor sin nombre'}
+        sub={[entrega.numero, `${diaTexto(entrega.iniciada_at)} ${hora(entrega.cerrada_at ?? entrega.iniciada_at)}`, tienda].filter(Boolean).join(' · ')}
       />
       <Body>
+        {entrega.error && (
+          <Aviso tono="alerta" titulo="El servidor no ha aceptado esta recepción">
+            Sigue guardada en este móvil. {entrega.error}
+          </Aviso>
+        )}
+        {entrega.marcada && <Aviso titulo="Marcada para el responsable" />}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-          <Dato label="Estado">{estadoRecepcion(recepcion, datos).texto}</Dato>
+          <Dato label="Estado">{estadoEntrega(entrega, datos).texto}</Dato>
           <Dato label="Líneas">
-            {escaneadas} de {recepcion.lineas.length}
+            {comprobadas} de {entrega.lineas.length}
           </Dato>
-          <Dato label="Palets">{recepcion.palets}</Dato>
+          <Dato label="Palets">{entrega.palets ?? '–'}</Dato>
         </div>
         {pendientes.length > 0 && (
           <div>
@@ -84,27 +94,36 @@ export default function Recepcion({ datos, recepcion, onBack, onProducto, onDife
         <div>
           <SectionTitle>Documento</SectionTitle>
           <ListRow
-            lead={<Foto src={recepcion.foto ?? null} alt="Albarán" />}
+            lead={<Foto foto={documento} alt="Albarán" />}
             title="Albarán original"
-            sub={`Recibido por ${recepcion.recibidoPor}`}
+            sub={`Recibido por ${datos.personas[entrega.creada_por] ?? 'la tienda'}`}
             last
           />
+          {evidencias.length > 0 && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+              {evidencias.map((f) => (
+                <Foto key={f.id} foto={f} alt="Foto del producto" size={104} />
+              ))}
+            </div>
+          )}
         </div>
       </Body>
-      <Footer>
-        <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />} style={{ flex: '1 1 0' }}>
-          Roturar
-        </Button>
+      {(onRotura || pendientes.length > 0) && <Footer>
+        {onRotura && (
+          <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />} style={{ flex: '1 1 0' }}>
+            Roturar
+          </Button>
+        )}
         {pendientes.length > 0 && (
           <Button
-            onClick={() => onDiferencia({ recepcion, linea: pendientes[0] })}
+            onClick={() => onDiferencia({ entrega, linea: pendientes[0] })}
             icon={<IconRevisar size={22} />}
             style={{ flex: '1 1 0' }}
           >
             Revisar
           </Button>
         )}
-      </Footer>
+      </Footer>}
     </div>
   );
 }

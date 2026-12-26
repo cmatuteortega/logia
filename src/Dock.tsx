@@ -1,0 +1,806 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { MOTIVOS } from '../supabase/functions/_shared/reglas';
+import Shell, { Column, useWide } from './components/Shell';
+import { MENU_WIDTH, MenuSheet, NotifSheet, Toast } from './components/overlays';
+import Buscar from './screens/Buscar';
+import Camera from './screens/Camera';
+import Chat from './screens/Chat';
+import Cola from './screens/Cola';
+import DatosAlbaran from './screens/DatosAlbaran';
+import Diferencia from './screens/Diferencia';
+import Landing, { type Seccion } from './screens/Landing';
+import LineaForm from './screens/LineaForm';
+import Lineas from './screens/Lineas';
+import Producto from './screens/Producto';
+import Recepcion from './screens/Recepcion';
+import Recepciones, { type FilaRecepcion, type RecepcionesTab } from './screens/Recepciones';
+import Reclamacion from './screens/Reclamacion';
+import Recuento from './screens/Recuento';
+import Revisar, { type RevKind } from './screens/Revisar';
+import Rotura from './screens/Rotura';
+import RoturaForm, { type Borrador } from './screens/RoturaForm';
+import RoturaOrigen from './screens/RoturaOrigen';
+import SinFicha from './screens/SinFicha';
+import Tarea from './screens/Tarea';
+import { ErrorLectura, useFuente } from './datos/fuente';
+import { lineaVacia } from './datos/lectura';
+import {
+  avisos as avisosDe,
+  buscarProducto,
+  cajasN,
+  diaTexto,
+  diferencias,
+  esHoy,
+  estadoEntrega,
+  hora,
+  lineasN,
+  porRevisar,
+  señaDe,
+  type Destino,
+  type Diferencia as TDiferencia,
+} from './datos/logica';
+import type { Entrega, FotoRef, Linea, Turno } from './datos/tipos';
+import { useRutas, type Ruta } from './hooks/useRutas';
+
+const LEIDOS_KEY = 'logia.leidos';
+const leerLeidos = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(LEIDOS_KEY) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+};
+
+/** Delivery numbers get read with and without spaces, dashes or zeros in front. */
+const planoNumero = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^0+/, '');
+
+/** All the screens. Where the data comes from is somebody else's business. */
+export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: number) => void; franja?: ReactNode }) {
+  const fuente = useFuente();
+  const { datos, usuario, cola, demo } = fuente;
+  const enTienda = !!usuario.tienda_id;
+  const wide = useWide();
+  const { ruta, ir, volver, inicio, abrir, sustituir, quitar } = useRutas();
+  const [analyzing, setAnalyzing] = useState(false);
+  const [rev, setRev] = useState<RevKind>('cant');
+  const [tab, setTab] = useState<RecepcionesTab>('hoy');
+  const [rotura, setRotura] = useState<Borrador | null>(null);
+
+  const [draft, setDraft] = useState('');
+  const [chat, setChat] = useState<Turno[]>([]);
+  const [thinking, setThinking] = useState(false);
+
+  const [notif, setNotif] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [leidos, setLeidos] = useState<Set<string>>(() => (demo ? new Set() : leerLeidos()));
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  /** Counts what the camera opened, so a late answer does not land on another screen. */
+  const intento = useRef(0);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const flash = useCallback((msg: string) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(msg);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const closeAll = () => {
+    setNotif(false);
+    setMenu(false);
+  };
+
+  const avisos = useMemo(() => avisosDe(datos, usuario, cola), [datos, usuario, cola]);
+  const leer = (ids: string[]) => {
+    // Marks of notices that no longer exist are dropped on the way.
+    const nuevos = new Set(avisos.map((a) => a.id).filter((id) => leidos.has(id) || ids.includes(id)));
+    setLeidos(nuevos);
+    if (!demo) localStorage.setItem(LEIDOS_KEY, JSON.stringify([...nuevos]));
+  };
+
+  const sinRevisar = diferencias(datos).filter((d) => porRevisar(d.entrega, d.linea));
+  const entregaDe = (id: string) => datos.entregas.find((e) => e.id === id);
+  const abierta = (e: Entrega) => e.aqui && e.estado !== 'cerrada';
+
+  // ---- Moving between sheets -------------------------------------------------
+
+  const irProducto = (id: string) => ir({ s: 'producto', id });
+  const irEntrega = (id: string) => {
+    const e = entregaDe(id);
+    if (e) ir({ s: abierta(e) ? 'lineas' : 'recepcion', id });
+    else flash('Esa recepción ya no está en este móvil');
+  };
+  const irDiferencia = (d: TDiferencia) => ir({ s: 'diferencia', id: d.entrega.id, linea: d.linea.id });
+
+  /** Where a barcode leads: its product, or the screen that offers to create it. */
+  const irEan = (ean: string) => {
+    const p = buscarProducto(datos.productos, { ean });
+    ir(p ? { s: 'producto', id: p.id } : { s: 'sinFicha', ean });
+  };
+
+  const irDestino = (d: Destino) => {
+    closeAll();
+    if (d.s === 'recepcion') irEntrega(d.id);
+    else ir(d);
+  };
+
+  const camara = (mode: Extract<Ruta, { s: 'camera' }>['mode']) => {
+    intento.current += 1;
+    setAnalyzing(false);
+    ir({ s: 'camera', mode });
+  };
+
+  // ---- Reception -------------------------------------------------------------
+
+  const empezar = async (foto: Blob | null) => {
+    setAnalyzing(true);
+    try {
+      sustituir({ s: 'lineas', id: await fuente.empezar(foto) });
+    } catch {
+      flash('No se ha podido guardar la foto. ¿Queda espacio en el móvil?');
+    }
+    setAnalyzing(false);
+  };
+
+  const shoot = async (photo: Blob | null) => {
+    if (ruta.s !== 'camera') return;
+    if (ruta.mode === 'albaran') return empezar(photo);
+    const n = ++intento.current;
+    setAnalyzing(true);
+    const fotos: FotoRef[] = photo ? [await fuente.guardarFoto(photo, 'rotura')] : [];
+    const listo = (b: Partial<Borrador> & Pick<Borrador, 'origen'>) => {
+      if (n !== intento.current) return;
+      prepararRotura({ fotos, ...b });
+      sustituir({ s: 'roturaForm' });
+    };
+    try {
+      if (ruta.mode === 'rotura-ean') {
+        const ean = await fuente.leerCodigo(photo);
+        const p = ean && buscarProducto(datos.productos, { ean });
+        if (p) listo({ origen: 'balda', producto_id: p.id, nombre: p.nombre, ean, sub: `EAN ${ean}` });
+        else if (ean) listo({ origen: 'balda', ean, sub: `EAN ${ean}`, porNombrar: true });
+        else if (n === intento.current) flash('No se ha podido leer el código');
+      } else {
+        const r = await fuente.leerNumero(photo);
+        const numero = planoNumero(r.numero);
+        const entrega = (numero && datos.entregas.find((e) => planoNumero(e.numero) === numero)) || null;
+        listo({
+          origen: 'conductor',
+          entrega,
+          porNombrar: !entrega,
+          sub: entrega ? `${lineasN(entrega.lineas.length)} · ${diaTexto(entrega.iniciada_at)}` : [r.numero, r.proveedor].filter(Boolean).join(' · '),
+        });
+      }
+    } catch (e) {
+      const sinRed = e instanceof ErrorLectura && e.fallo === 'sin_conexion';
+      if (n === intento.current) flash(sinRed ? 'Sin conexión para leerlo · la foto está guardada' : 'No se ha podido leer · la foto está guardada');
+      listo({ origen: ruta.mode === 'rotura-ean' ? 'balda' : 'conductor', porNombrar: true });
+    }
+    if (n === intento.current) setAnalyzing(false);
+  };
+
+  const buscarConCamara = async (photo: Blob | null) => {
+    setAnalyzing(true);
+    try {
+      if (!photo && !demo) throw new ErrorLectura('ilegible');
+      const ean = await fuente.leerCodigo(photo);
+      if (ean) irEan(ean);
+      else flash('No se ha podido leer el código');
+    } catch {
+      flash('No se ha podido leer el código. Escríbelo debajo.');
+    }
+    setAnalyzing(false);
+  };
+
+  const guardarLineas = (id: string, fn: (l: Linea) => Linea) => fuente.editar(id, (e) => ({ lineas: e.lineas.map(fn) }));
+
+  const aceptar = async (id: string, ids: string[]) => {
+    await guardarLineas(id, (l) => (ids.includes(l.id) && l.contado === null ? { ...l, contado: l.esperado, modo: 'bloque' } : l));
+    if (ids.length > 1) flash(`${lineasN(ids.length)} aceptadas`);
+  };
+
+  const cerrar = async (e: Entrega) => {
+    if (!e.proveedor.trim()) {
+      flash('Falta el proveedor');
+      ir({ s: 'datos', id: e.id });
+      return;
+    }
+    const pend = e.lineas.filter((l) => l.contado === null).length;
+    await fuente.editar(e.id, () => ({ estado: 'cerrada', cerrada_at: new Date().toISOString() }));
+    inicio();
+    flash(pend === 0 ? `Recepción cerrada · ${lineasN(e.lineas.length)}` : `Recepción cerrada con ${pend} sin comprobar`);
+  };
+
+  const toggleFlag = (e: Entrega) => {
+    if (!e.marcada) flash('Recepción marcada para el responsable');
+    void fuente.editar(e.id, () => ({ marcada: !e.marcada }));
+  };
+
+  // ---- Breakages -------------------------------------------------------------
+
+  const prepararRotura = (b: Partial<Borrador> & Pick<Borrador, 'origen'>) =>
+    setRotura({
+      producto_id: null, ean: '', nombre: '', porNombrar: false, entrega: null, linea_id: null, sub: '',
+      motivo: MOTIVOS[1], cajas: 1, observaciones: '', fotos: [], ...b,
+    });
+
+  const roturaDescarga = (e: Entrega, l?: Linea) => {
+    prepararRotura({ origen: 'descarga', entrega: e, linea_id: l?.id ?? null, nombre: l?.nombre ?? '', ean: l?.ean ?? '', sub: l?.lote ? `Lote ${l.lote}` : '' });
+    ir({ s: 'roturaForm' });
+  };
+
+  const roturaDiferencia = (d: TDiferencia) => {
+    prepararRotura({
+      origen: 'conductor',
+      entrega: d.entrega,
+      linea_id: d.linea.id,
+      producto_id: d.linea.producto_id,
+      nombre: d.linea.nombre,
+      ean: d.linea.ean,
+      sub: d.entrega.numero,
+      cajas: d.linea.esperado - d.linea.contado!,
+      diferencia: d,
+    });
+    ir({ s: 'roturaForm' });
+  };
+
+  const saveRotura = async () => {
+    if (!rotura?.cajas) return;
+    const { entrega, linea_id, cajas, diferencia } = rotura;
+    const p = rotura.producto_id ? buscarProducto(datos.productos, { id: rotura.producto_id }) : undefined;
+    const nombre = rotura.nombre.trim();
+    await fuente.hacer('guardar_rotura', {
+      p: {
+        id: crypto.randomUUID(),
+        origen: rotura.origen,
+        ...(p ? señaDe(p) : { producto_id: null, ean: rotura.ean, nombre }),
+        nombre: nombre || [entrega!.numero, entrega!.proveedor].filter(Boolean).join(' · '),
+        es_producto: !!nombre,
+        entrega_id: entrega?.id ?? null,
+        linea_id,
+        motivo: rotura.motivo,
+        cajas,
+        observaciones: rotura.observaciones.trim(),
+        ocurrida_at: new Date().toISOString(),
+        fotos: rotura.fotos,
+      },
+    });
+    // While unloading, the damaged boxes are also part of the line, and of the claim.
+    if (rotura.origen === 'descarga' && entrega && linea_id)
+      await fuente.editar(entrega.id, (e) => ({
+        lineas: e.lineas.map((l) => (l.id === linea_id ? { ...l, danado: l.danado + cajas } : l)),
+        fotos: [...e.fotos, ...rotura.fotos.map((f) => ({ ...f, id: crypto.randomUUID(), tipo: 'incidencia' as const, linea_id }))],
+      }));
+    if (diferencia) await fuente.hacer('revisar_linea', { linea: diferencia.linea.id, resultado: 'rotura', hay: null, rotas: cajas });
+    quitar(['roturaForm', 'roturaOrigen', 'diferencia']);
+    flash('Rotura registrada · pendiente de aprobación');
+  };
+
+  // ---- Assistant -------------------------------------------------------------
+
+  const send = async (text: string) => {
+    const q = text.trim();
+    ir({ s: 'chat' });
+    if (!q || thinking) return;
+    const history = chat;
+    setChat([...history, { role: 'user', text: q }]);
+    setDraft('');
+    closeAll();
+    setThinking(true);
+    try {
+      const reply = await fuente.preguntar(q, history);
+      setChat((c) => [...c, reply]);
+    } catch (e) {
+      const sinRed = e instanceof ErrorLectura && e.fallo === 'sin_conexion';
+      setChat([
+        ...history,
+        { role: 'user', text: q, fallo: true },
+        { role: 'ai', fallo: true, text: sinRed ? 'Ahora no tengo conexión. Lo ya registrado puedes verlo en Revisar y en Buscar.' : 'No he podido responder. Prueba a preguntarlo de otra forma.' },
+      ]);
+    }
+    setThinking(false);
+  };
+
+  // ---- Lists -----------------------------------------------------------------
+
+  const fila = (e: Entrega): FilaRecepcion => {
+    const st = estadoEntrega(e, datos);
+    const cuando = e.cerrada_at ?? e.iniciada_at;
+    return {
+      id: e.id,
+      proveedor: e.proveedor || (e.estado === 'por_leer' ? 'Recepción nueva' : 'Proveedor sin nombre'),
+      albaran: e.numero,
+      detalle: [!enTienda && datos.tiendas[e.tienda_id], e.lineas.length > 0 && lineasN(e.lineas.length)].filter(Boolean).join(' · '),
+      estado: st.texto,
+      tono: st.tono,
+      hora: esHoy(cuando) ? hora(cuando) : diaTexto(cuando),
+      onOpen: () => irEntrega(e.id),
+    };
+  };
+  // Whatever is still open is today's work, whenever it was started.
+  const deHoy = (e: Entrega) => abierta(e) || esHoy(e.cerrada_at ?? e.iniciada_at);
+  const hoy = datos.entregas.filter(deHoy).map(fila);
+  const anteriores = datos.entregas.filter((e) => !deHoy(e)).slice(0, 60).map(fila);
+  // The forecast may be from before today's deliveries came in.
+  const llegados = new Set(datos.entregas.filter((e) => esHoy(e.iniciada_at)).map((e) => e.proveedor.toLowerCase()));
+  const esperadas = datos.esperadas.filter((e) => !llegados.has(e.proveedor.toLowerCase()));
+
+  const SECCIONES: Partial<Record<Ruta['s'], Seccion>> = {
+    lineas: 'recepcionar', form: 'recepcionar', datos: 'recepcionar',
+    revisar: 'revisar', diferencia: 'revisar', tarea: 'revisar', caso: 'revisar',
+    roturaOrigen: 'roturar', roturaForm: 'roturar', rotura: 'roturar',
+  };
+  const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
+
+  const sinEnviar = cola.pendientes + cola.errores;
+  const envio = cola.errores
+    ? { texto: 'hay algo sin enviar', alerta: true }
+    : !cola.online
+      ? { texto: sinEnviar ? `sin cobertura, ${sinEnviar} por enviar` : 'sin cobertura', alerta: false }
+      : null;
+
+  // ---- Screens ---------------------------------------------------------------
+
+  const landing = (
+    <Landing
+      usuario={usuario}
+      envio={envio}
+      hoy={hoy}
+      notifCount={avisos.filter((a) => !leidos.has(a.id)).length}
+      revisarCount={sinRevisar.length}
+      roturaCount={datos.roturas.filter((r) => r.estado === 'pendiente').length}
+      menu={wide}
+      seccion={wide ? seccion : null}
+      showAsk={ruta.s !== 'chat'}
+      draft={draft}
+      onDraft={setDraft}
+      onSend={() => void send(draft)}
+      onMenu={() => setMenu(true)}
+      onNotif={() => setNotif(true)}
+      onRecepcionar={() => {
+        // The side menu stays on screen: a second tap must not restart the scan in hand.
+        if (seccion === 'recepcionar') return;
+        setAnalyzing(false);
+        abrir({ s: 'camera', mode: 'albaran' });
+      }}
+      onRevisar={() => abrir({ s: 'revisar' })}
+      onRoturar={() => abrir({ s: 'roturaOrigen' })}
+      onRecepciones={() => abrir({ s: 'hist' })}
+      onBuscar={() => {
+        setAnalyzing(false);
+        abrir({ s: 'buscar' });
+      }}
+    />
+  );
+  const recepciones = (onBack?: () => void) => (
+    <Recepciones
+      wide={wide}
+      hoy={hoy}
+      anteriores={anteriores}
+      esperadas={esperadas}
+      tab={tab}
+      onTab={setTab}
+      onBack={onBack}
+      onScan={enTienda ? () => camara('albaran') : undefined}
+    />
+  );
+
+  /** Null when what the screen was about is gone. */
+  const pantalla = (): ReactNode => {
+    switch (ruta.s) {
+      case 'landing':
+        return wide ? recepciones() : landing;
+
+      case 'hist':
+        return recepciones(volver);
+
+      case 'cola':
+        return <Cola onBack={volver} />;
+
+      case 'chat':
+        return (
+          <Chat
+            usuario={usuario}
+            messages={chat}
+            thinking={thinking}
+            draft={draft}
+            onDraft={setDraft}
+            onSend={() => void send(draft)}
+            onBack={volver}
+            onFicha={(f) => (f.tipo === 'entrega' ? irEntrega(f.id) : ir({ s: f.tipo, id: f.id }))}
+          />
+        );
+
+      case 'camera': {
+        const { mode } = ruta;
+        const meta = {
+          albaran: ['Albarán', 'Una sola foto'],
+          'rotura-ean': ['EAN del producto', 'Rotura en balda'],
+          'rotura-albaran': ['Albarán del conductor', 'Rotura en entrega'],
+        }[mode];
+        return (
+          <Camera
+            key={mode}
+            mode={mode}
+            title={meta[0]}
+            subtitle={meta[1]}
+            analyzing={analyzing}
+            onBack={() => {
+              intento.current += 1;
+              volver();
+            }}
+            onShoot={(photo) => void shoot(photo)}
+            onManual={() => {
+              if (mode === 'albaran') void empezar(null);
+              else {
+                prepararRotura({ origen: mode === 'rotura-ean' ? 'balda' : 'conductor', porNombrar: true });
+                sustituir({ s: 'roturaForm' });
+              }
+            }}
+          />
+        );
+      }
+
+      case 'lineas': {
+        const e = entregaDe(ruta.id);
+        if (!e || !abierta(e)) return null;
+        return (
+          <Lineas
+            entrega={e}
+            onBack={volver}
+            onToggleFlag={() => toggleFlag(e)}
+            onLinea={(linea) => ir({ s: 'form', id: e.id, linea })}
+            onNueva={() => ir({ s: 'form', id: e.id, linea: crypto.randomUUID() })}
+            onDatos={() => ir({ s: 'datos', id: e.id })}
+            onAceptar={(ids) => void aceptar(e.id, ids)}
+            onRotura={() => roturaDescarga(e)}
+            onDescartar={() => {
+              void fuente.editar(e.id, () => ({ estado: 'descartada' }));
+              inicio();
+              flash('Recepción descartada');
+            }}
+            onClose={() => void cerrar(e)}
+          />
+        );
+      }
+
+      case 'datos': {
+        const e = entregaDe(ruta.id);
+        if (!e || !abierta(e)) return null;
+        return (
+          <DatosAlbaran
+            entrega={e}
+            onBack={volver}
+            onSave={(d) => {
+              void fuente.editar(e.id, () => d);
+              volver();
+            }}
+          />
+        );
+      }
+
+      case 'form': {
+        const e = entregaDe(ruta.id);
+        if (!e || !abierta(e)) return null;
+        const linea = e.lineas.find((l) => l.id === ruta.linea);
+        return (
+          <LineaForm
+            key={ruta.linea}
+            entrega={e}
+            linea={linea ?? { ...lineaVacia(), id: ruta.linea }}
+            nueva={!linea}
+            onBack={volver}
+            onToggleFlag={() => toggleFlag(e)}
+            onRotura={(l) => {
+              void guardarLineas(e.id, (x) => (x.id === l.id ? { ...l, danado: x.danado } : x));
+              roturaDescarga(e, l);
+            }}
+            onSave={(l) => {
+              // Writing lines by hand means not waiting for the photo to be read.
+              void fuente.editar(e.id, (x) => ({
+                estado: 'en_curso',
+                lineas: x.lineas.some((y) => y.id === l.id) ? x.lineas.map((y) => (y.id === l.id ? l : y)) : [...x.lineas, l],
+              }));
+              volver();
+              const diff = l.contado! - l.esperado;
+              flash(diff === 0 ? 'Línea guardada' : `Guardada con incidencia de ${cajasN(Math.abs(diff))}`);
+            }}
+          />
+        );
+      }
+
+      case 'revisar':
+        return (
+          <Revisar
+            datos={datos}
+            oficina={usuario.oficina}
+            kind={rev}
+            onKind={setRev}
+            onBack={volver}
+            onDiferencia={irDiferencia}
+            onRecepcion={irEntrega}
+            onProducto={irProducto}
+            onTarea={(id) => ir({ s: 'tarea', id })}
+            onCaso={(id) => ir({ s: 'caso', id })}
+          />
+        );
+
+      case 'tarea': {
+        const t = datos.tareas.find((x) => x.id === ruta.id);
+        return (
+          t && (
+            <Tarea
+              tarea={t}
+              onBack={volver}
+              onSave={(cuantas, que) => {
+                void fuente.hacer('responder_tarea', { tarea: t.id, cuantas, que });
+                volver();
+                flash(cuantas === null ? 'Tarea saltada' : 'Anotado');
+              }}
+            />
+          )
+        );
+      }
+
+      case 'caso': {
+        const c = datos.casos.find((x) => x.id === ruta.id);
+        return (
+          c && (
+            <Reclamacion
+              // New figures bring a new text: the old one must not be sent.
+              key={c.id + c.estado + c.importe + c.asunto}
+              caso={c}
+              onBack={volver}
+              onHecho={flash}
+              onConfirmar={(linea) => ir({ s: 'diferencia', id: c.entrega_id, linea })}
+              onRecepcion={() => irEntrega(c.entrega_id)}
+            />
+          )
+        );
+      }
+
+      case 'buscar': {
+        const { unir } = ruta;
+        return (
+          <Buscar
+            key={unir ?? ''}
+            datos={datos}
+            unir={unir}
+            leyendo={analyzing}
+            onBack={volver}
+            onLeer={(photo) => void buscarConCamara(photo)}
+            onProducto={(id) => {
+              const p = buscarProducto(datos.productos, { id });
+              if (unir && p) {
+                void fuente.hacer('guardar_producto', { p: { ...señaDe(p), nuevo_ean: unir, fotos: [] } });
+                // Back to the search the barcode came from, not to its "no sheet" screen.
+                quitar(['buscar']);
+                quitar(['sinFicha']);
+                flash(`EAN unido a ${p.nombre}`);
+              }
+              irProducto(id);
+            }}
+            onRecepcion={irEntrega}
+            onSinFicha={(ean) => ir({ s: 'sinFicha', ean })}
+          />
+        );
+      }
+
+      case 'sinFicha': {
+        const { ean } = ruta;
+        return (
+          <SinFicha
+            ean={ean}
+            onBack={volver}
+            onCrear={(nombre, foto) => {
+              void fuente.hacer('guardar_producto', { p: { producto_id: null, ean, nombre, formato: '', nuevo_ean: null, fotos: foto ? [foto] : [] } });
+              quitar(['sinFicha']);
+              irProducto(`clave:${ean}`);
+              flash('Ficha creada');
+            }}
+            onUnir={() => ir({ s: 'buscar', unir: ean })}
+            onRepetir={() => {
+              setAnalyzing(false);
+              sustituir({ s: 'buscar' });
+            }}
+          />
+        );
+      }
+
+      case 'producto': {
+        const p = buscarProducto(datos.productos, { id: ruta.id });
+        return (
+          p && (
+            <Producto
+              key={p.id}
+              datos={datos}
+              producto={p}
+              onBack={volver}
+              onRecepcion={irEntrega}
+              onDiferencia={irDiferencia}
+              onAbrirRotura={(id) => ir({ s: 'rotura', id })}
+              onRecuento={enTienda ? () => ir({ s: 'recuento', id: p.id }) : undefined}
+              onRotura={
+                enTienda
+                  ? () => {
+                      prepararRotura({ origen: 'balda', producto_id: p.id, nombre: p.nombre, ean: p.eans[0] ?? '', sub: p.eans[0] ? `EAN ${p.eans[0]}` : 'Sin EAN' });
+                      ir({ s: 'roturaForm' });
+                    }
+                  : undefined
+              }
+            />
+          )
+        );
+      }
+
+      case 'recepcion': {
+        const e = entregaDe(ruta.id);
+        return (
+          e && (
+            <Recepcion
+              datos={datos}
+              entrega={e}
+              onBack={volver}
+              onProducto={irProducto}
+              onDiferencia={irDiferencia}
+              onRotura={
+                e.tienda_id === usuario.tienda_id && e.estado === 'cerrada'
+                  ? () => {
+                      prepararRotura({ origen: 'conductor', entrega: e, sub: lineasN(e.lineas.length) });
+                      ir({ s: 'roturaForm' });
+                    }
+                  : undefined
+              }
+            />
+          )
+        );
+      }
+
+      case 'diferencia': {
+        const entrega = entregaDe(ruta.id);
+        const linea = entrega?.lineas.find((l) => l.id === ruta.linea);
+        if (!entrega || !linea || !porRevisar(entrega, linea)) return null;
+        const d = { entrega, linea };
+        const { producto_id } = linea;
+        return (
+          <Diferencia
+            key={linea.id}
+            diferencia={d}
+            onBack={volver}
+            onProducto={producto_id ? () => irProducto(producto_id) : undefined}
+            onRotura={entrega.tienda_id === usuario.tienda_id ? () => roturaDiferencia(d) : undefined}
+            onSave={(resultado, real) => {
+              void fuente.hacer('revisar_linea', { linea: linea.id, resultado, hay: resultado === 'corregida' ? real : null, rotas: 0 });
+              volver();
+              flash(
+                resultado === 'reclamada'
+                  ? 'Revisada · se reclama al proveedor'
+                  : resultado === 'corregida'
+                    ? `Cantidad corregida a ${cajasN(real)}`
+                    : 'Revisada · queda anotado',
+              );
+            }}
+          />
+        );
+      }
+
+      case 'recuento': {
+        const p = buscarProducto(datos.productos, { id: ruta.id });
+        return (
+          p && (
+            <Recuento
+              producto={p}
+              onBack={volver}
+              onSave={(cajas) => {
+                void fuente.hacer('guardar_recuento', { p: { id: crypto.randomUUID(), ...señaDe(p), cajas, ocurrido_at: new Date().toISOString() } });
+                volver();
+                flash(`Recuento guardado · ${cajasN(cajas)}`);
+              }}
+            />
+          )
+        );
+      }
+
+      case 'roturaOrigen':
+        return (
+          <RoturaOrigen
+            roturas={datos.roturas}
+            registrar={enTienda}
+            onBack={volver}
+            onEan={() => camara('rotura-ean')}
+            onAlbaran={() => camara('rotura-albaran')}
+            onRotura={(id) => ir({ s: 'rotura', id })}
+          />
+        );
+
+      case 'rotura': {
+        const r = datos.roturas.find((x) => x.id === ruta.id);
+        return (
+          r && (
+            <Rotura
+              datos={datos}
+              rotura={r}
+              onBack={volver}
+              onProducto={irProducto}
+              onRecepcion={irEntrega}
+              onDecidir={
+                usuario.oficina
+                  ? (aprobar) => {
+                      void fuente.hacer('decidir_rotura', { rotura: r.id, aprobar });
+                      volver();
+                      flash(aprobar ? 'Rotura aprobada' : 'Rotura rechazada');
+                    }
+                  : undefined
+              }
+            />
+          )
+        );
+      }
+
+      case 'roturaForm': {
+        if (!rotura) return null;
+        const { producto_id } = rotura;
+        return (
+          <RoturaForm
+            b={rotura}
+            onCambiar={(c) => setRotura((r) => r && { ...r, ...c })}
+            onProducto={producto_id ? () => irProducto(producto_id) : undefined}
+            onBack={volver}
+            onSave={() => void saveRotura()}
+          />
+        );
+      }
+    }
+  };
+
+  const vista = pantalla();
+  const vacia = !vista;
+  useEffect(() => {
+    // Closed, settled or no longer kept on this phone while it was on screen.
+    if (!vacia) return;
+    const id = window.setTimeout(volver, 1500);
+    return () => window.clearTimeout(id);
+  }, [vacia, ruta, volver]);
+
+  return (
+    <Shell franja={franja}>
+      {wide ? (
+        <div style={{ height: '100%', display: 'flex' }}>
+          <div style={{ width: MENU_WIDTH, flexShrink: 0, boxSizing: 'border-box', borderRight: '1px solid var(--border)' }}>{landing}</div>
+          {/* The camera covers this pane, not the menu. */}
+          <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+            <Column full={ruta.s === 'landing' || ruta.s === 'hist'}>{vista}</Column>
+          </div>
+        </div>
+      ) : (
+        <Column>{vista}</Column>
+      )}
+
+      {notif && (
+        <NotifSheet
+          wide={wide}
+          avisos={avisos}
+          leidos={leidos}
+          onAbrir={(a) => {
+            leer([a.id]);
+            irDestino(a.ir);
+          }}
+          onLeer={() => leer(avisos.map((a) => a.id))}
+          onClose={closeAll}
+        />
+      )}
+      {menu && (
+        <MenuSheet
+          wide={wide}
+          usuario={usuario}
+          pending={sinEnviar}
+          onCola={() => irDestino({ s: 'cola' })}
+          onClose={closeAll}
+          onLogout={() => onLogout(sinEnviar)}
+        />
+      )}
+      {toast && <Toast message={toast} />}
+    </Shell>
+  );
+}

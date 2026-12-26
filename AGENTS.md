@@ -7,9 +7,13 @@ introducing a styling layer.
 - Design-system components come from `public/ds/` via the `UI` proxy in `src/ds.ts`.
   The bundle's stylesheet is a closed set of utility classes; for any colour outside it
   use the CSS tokens directly (`var(--primary)`, `var(--destructive)`, …).
-- `src/real/` is the product and `src/App.tsx` + `src/screens/` the demo. Sample data stays in
-  the demo: the real app never imports `src/data/` values and never fills in what it could
-  not read.
+- There is one set of screens (`src/Dock.tsx`, `src/screens/`) and two sources of data behind
+  the `Fuente` interface (`src/datos/fuente.ts`): `src/real/` and `src/demo/`. A screen never
+  asks which one it has, except to simulate a microphone or a camera in the demo.
+- Sample data stays in `src/demo/`, loaded apart. The real app never imports it and never fills
+  in what it could not read.
+- What the agent asks for on a delivery is optional and limited (`elegirPeticiones`): it always
+  gives its reason, and everything else can be accepted with one tap.
 - `GEMINI_API_KEY` and the service role key live in Supabase secrets. Never prefix them with
   `VITE_` and never read them from client code.
 - Offline-first: write to the phone (`src/real/almacen.ts`) before the network, and keep every

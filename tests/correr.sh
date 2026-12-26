@@ -14,11 +14,16 @@ set -m
 trap 'for g in $(jobs -p); do kill -- -"$g" 2>/dev/null || true; done; rm -rf "$tmp"' EXIT
 
 VITE_SUPABASE_URL=$SUPABASE_URL VITE_SUPABASE_ANON_KEY=$ANON_KEY npx vite build --outDir "$tmp/dist" --logLevel warn
-DENO_SERVE_ADDRESS=tcp:127.0.0.1:9001 $DENO run --no-lock --allow-net --allow-env supabase/functions/leer/index.ts &
-DENO_SERVE_ADDRESS=tcp:127.0.0.1:9002 $DENO run --no-lock --allow-net --allow-env supabase/functions/agente/index.ts &
+puerto=9001
+for fn in leer agente alba tarjeta; do
+  DENO_SERVE_ADDRESS=tcp:127.0.0.1:$puerto $DENO run --no-lock --allow-net --allow-env "supabase/functions/$fn/index.ts" &
+  puerto=$((puerto + 1))
+done
 npx vite preview --outDir "$tmp/dist" --port 4173 --strictPort --logLevel warn &
-for p in 9001 9002 4173; do timeout 30 bash -c "until (echo > /dev/tcp/localhost/$p) 2>/dev/null; do sleep .2; done"; done
+for p in 9001 9002 9003 9004 4173; do timeout 30 bash -c "until (echo > /dev/tcp/localhost/$p) 2>/dev/null; do sleep .2; done"; done
 
 # One after the other: the agent's round is global, so they would answer for each other.
 node --test tests/reglas.test.mjs tests/base.test.mjs
-node tests/e2e.mjs
+node tests/e2e.mjs & uno=$!
+node tests/e2e-aparte.mjs
+wait $uno

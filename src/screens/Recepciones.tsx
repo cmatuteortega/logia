@@ -1,22 +1,33 @@
 import type { CSSProperties } from 'react';
 import Header from '../components/Header';
 import { IconConductor, IconRecepcionar, IconRecepciones } from '../components/icons';
-import { Body, Button, Estado, Footer, ListRow, Segmented, TONO } from '../components/ui';
-import { RECEPCIONES_ESPERADAS, type Esperada } from '../data/fixtures';
+import { Body, Button, Estado, Footer, ListRow, SectionTitle, Segmented, TONO, Vacio } from '../components/ui';
+import type { Esperada, Tono } from '../datos/tipos';
 
 export type RecepcionesTab = 'hoy' | 'esp';
 
-/** A reception of the day, ready to list. `onOpen` leads to its sheet or, if it is still open, to its lines. */
-export type FilaRecepcion = Esperada & { albaran: string; onOpen: () => void };
-
-type Fila = Esperada & { albaran?: string; onOpen?: () => void };
+/** A row ready to list. `onOpen` leads to its sheet or, if it is still open here, to its lines. */
+export type FilaRecepcion = {
+  id: string;
+  proveedor: string;
+  albaran?: string;
+  detalle: string;
+  estado: string;
+  tono: Tono;
+  hora: string;
+  onOpen?: () => void;
+};
+type Fila = FilaRecepcion;
 
 type Props = {
   hoy: FilaRecepcion[];
+  anteriores: FilaRecepcion[];
+  esperadas: Esperada[];
   tab: RecepcionesTab;
   onTab: (v: RecepcionesTab) => void;
   onBack?: () => void;
-  onScan: () => void;
+  /** Missing for whoever does not receive. */
+  onScan?: () => void;
   /** Table layout, for the pane next to the side menu. */
   wide: boolean;
 };
@@ -37,7 +48,7 @@ function Tabla({ items, conAlbaran }: { items: Fila[]; conAlbaran: boolean }) {
     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
       <thead>
         <tr>
-          <th scope="col" style={{ ...CELL, ...head }}>Hora</th>
+          <th scope="col" style={{ ...CELL, ...head }}>{conAlbaran ? 'Hora' : 'Suele llegar'}</th>
           <th scope="col" style={{ ...CELL, ...head }}>Proveedor</th>
           {conAlbaran && <th scope="col" style={{ ...CELL, ...head }}>Albarán</th>}
           <th scope="col" style={{ ...CELL, ...head }}>{conAlbaran ? 'Líneas' : 'Frecuencia'}</th>
@@ -47,7 +58,7 @@ function Tabla({ items, conAlbaran }: { items: Fila[]; conAlbaran: boolean }) {
       <tbody>
         {items.map((r) => (
           <tr
-            key={r.proveedor + r.hora}
+            key={r.id}
             onClick={r.onOpen}
             className={r.onOpen && 'press-ghost'}
             style={{ cursor: r.onOpen && 'pointer' }}
@@ -75,8 +86,39 @@ function Tabla({ items, conAlbaran }: { items: Fila[]; conAlbaran: boolean }) {
   );
 }
 
-export default function Recepciones({ hoy, tab, onTab, onBack, onScan, wide }: Props) {
-  const items: Fila[] = tab === 'esp' ? RECEPCIONES_ESPERADAS : hoy;
+const Lista = ({ items }: { items: Fila[] }) => (
+  <div>
+    {items.map((r, i) => (
+      <ListRow
+        key={r.id}
+        onClick={r.onOpen}
+        title={r.proveedor}
+        sub={[r.albaran, r.detalle].filter(Boolean).join(' · ')}
+        right={
+          <Estado tono={r.tono} meta={r.hora}>
+            {r.estado}
+          </Estado>
+        }
+        last={i === items.length - 1}
+      />
+    ))}
+  </div>
+);
+
+const hoyEs = () => new Date().toLocaleDateString('es-ES', { weekday: 'long' });
+
+export default function Recepciones({ hoy, anteriores, esperadas, tab, onTab, onBack, onScan, wide }: Props) {
+  const dia = hoyEs();
+  const previstas: Fila[] = esperadas.map((e) => ({
+    id: e.proveedor,
+    proveedor: e.proveedor,
+    detalle: `${e.veces} de los últimos ${e.semanas} ${dia}${/s$/.test(dia) ? '' : 's'} · ${e.lineas === 1 ? '1 línea habitual' : `${e.lineas} líneas habituales`}`,
+    estado: e.veces === e.semanas ? 'Esperada' : 'Probable',
+    tono: e.veces === e.semanas ? 'neutro' : 'apagado',
+    hora: `~${e.hora}`,
+  }));
+  const items = tab === 'esp' ? previstas : hoy;
+  const conAlbaran = tab === 'hoy';
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -89,32 +131,24 @@ export default function Recepciones({ hoy, tab, onTab, onBack, onScan, wide }: P
             onChange={onTab}
             options={[
               { value: 'hoy', label: 'Hoy', count: hoy.length, icon: <IconRecepciones size={20} /> },
-              { value: 'esp', label: 'Esperadas', count: RECEPCIONES_ESPERADAS.length, icon: <IconConductor size={20} /> },
+              { value: 'esp', label: 'Esperadas', count: previstas.length, icon: <IconConductor size={20} /> },
             ]}
           />
         </div>
-        {wide ? (
-          <Tabla items={items} conAlbaran={tab === 'hoy'} />
-        ) : (
-          <div>
-            {items.map((r, i) => (
-              <ListRow
-                key={r.proveedor + r.hora}
-                onClick={r.onOpen}
-                title={r.proveedor}
-                sub={r.albaran ? `${r.albaran} · ${r.detalle}` : r.detalle}
-                right={
-                  <Estado tono={r.tono} meta={r.hora}>
-                    {r.estado}
-                  </Estado>
-                }
-                last={i === items.length - 1}
-              />
-            ))}
+        {items.length > 0 && (wide ? <Tabla items={items} conAlbaran={conAlbaran} /> : <Lista items={items} />)}
+        {!items.length && (
+          <Vacio>
+            {tab === 'hoy' ? 'Todavía no ha entrado nada hoy.' : 'No se espera ninguna. Aparecen solas cuando un proveedor repite día de reparto.'}
+          </Vacio>
+        )}
+        {tab === 'hoy' && anteriores.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <SectionTitle>Días anteriores</SectionTitle>
+            {wide ? <Tabla items={anteriores} conAlbaran /> : <Lista items={anteriores} />}
           </div>
         )}
       </Body>
-      {!wide && (
+      {!wide && onScan && (
         <Footer>
           <Button onClick={onScan} icon={<IconRecepcionar size={22} />} style={{ flex: 1 }}>
             Escanear un albarán

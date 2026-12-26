@@ -1,8 +1,8 @@
 import UI from '../ds';
 import { IconCheck, IconLogout } from './icons';
-import { Button, LinkButton, ListRow, RADIUS } from './ui';
-import type { Usuario } from '../services/auth';
-import { NOTIFS, NOTIFS_SYNC } from '../data/fixtures';
+import { Button, LinkButton, ListRow, RADIUS, TONO, Vacio } from './ui';
+import type { Aviso } from '../datos/logica';
+import type { Usuario } from '../datos/tipos';
 
 /** Width of the side menu in the wide layout. */
 export const MENU_WIDTH = 380;
@@ -28,8 +28,21 @@ const MENU_ROW = {
   cursor: 'pointer',
 };
 
-export function NotifSheet({ showSync, wide, onClose }: { showSync: boolean; wide: boolean; onClose: () => void }) {
-  const notifs = showSync ? [NOTIFS_SYNC, ...NOTIFS] : NOTIFS;
+export function NotifSheet({
+  avisos,
+  leidos,
+  wide,
+  onAbrir,
+  onLeer,
+  onClose,
+}: {
+  avisos: Aviso[];
+  leidos: Set<string>;
+  wide: boolean;
+  onAbrir: (a: Aviso) => void;
+  onLeer: () => void;
+  onClose: () => void;
+}) {
   return (
     <div
       onClick={onClose}
@@ -57,22 +70,22 @@ export function NotifSheet({ showSync, wide, onClose }: { showSync: boolean; wid
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
           <div style={{ font: '600 18px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>Notificaciones</div>
-          <LinkButton onClick={onClose}>Marcar leídas</LinkButton>
+          {avisos.some((a) => !leidos.has(a.id)) && <LinkButton onClick={onLeer}>Marcar leídas</LinkButton>}
         </div>
-        {notifs.map((n, i) => (
+        {avisos.map((n, i) => (
           <ListRow
-            key={n.title}
-            lead={<span style={{ width: 8, height: 8, borderRadius: 4, background: n.dot, flexShrink: 0 }} />}
-            title={n.title}
-            sub={n.body}
-            right={
-              <span style={{ font: '400 13px/1.2 var(--font-mono)', color: 'var(--muted-foreground)' }}>{n.time}</span>
-            }
-            last={i === notifs.length - 1}
+            key={n.id}
+            onClick={() => onAbrir(n)}
+            lead={<span style={{ width: 8, height: 8, borderRadius: 4, background: leidos.has(n.id) ? 'transparent' : TONO[n.tono], flexShrink: 0 }} />}
+            title={n.titulo}
+            sub={n.texto}
+            right={<span style={{ font: '400 13px/1.2 var(--font-mono)', color: 'var(--muted-foreground)' }}>{n.hora}</span>}
+            last={i === avisos.length - 1}
           />
         ))}
+        {!avisos.length && <Vacio>No hay nada pendiente.</Vacio>}
         <Button onClick={onClose} variant="secondary" style={{ marginTop: 10, flexShrink: 0 }}>
           Cerrar
         </Button>
@@ -86,12 +99,14 @@ export function MenuSheet({
   wide,
   onClose,
   onLogout,
+  onCola,
   pending,
 }: {
   usuario: Usuario;
   wide: boolean;
   onClose: () => void;
   onLogout: () => void;
+  onCola: () => void;
   pending: number;
 }) {
   return (
@@ -120,23 +135,13 @@ export function MenuSheet({
         <div style={{ padding: '10px 12px 8px', display: 'flex', flexDirection: 'column', gap: 3 }}>
           <div style={{ font: '600 15px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>{usuario.nombre}</div>
           <div style={{ font: '400 13px/1.2 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-            {usuario.rol} · {usuario.muelle}
+            {usuario.cargo} · {usuario.tienda}
           </div>
         </div>
         <UI.Separator />
         <button
           type="button"
-          onClick={onClose}
-          className="press-ghost"
-          style={{
-            ...MENU_ROW,
-          }}
-        >
-          Cambiar de muelle
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
+          onClick={onCola}
           className="press-ghost"
           style={{
             ...MENU_ROW,

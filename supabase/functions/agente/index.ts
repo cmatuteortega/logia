@@ -13,6 +13,7 @@ const SISTEMA =
 
 type Fila = {
   id: string;
+  version: number;
   importe: number;
   entregas: { proveedor: string; numero: string; fecha: string };
   tiendas: { nombre: string };
@@ -60,7 +61,7 @@ servir(async (req) => {
 
   const { data, error } = await db
     .from('casos')
-    .select('id, importe, entregas(proveedor, numero, fecha), tiendas(nombre), cadenas(nombre), caso_lineas(nombre, unidad, esperado, contado, danado, importe)')
+    .select('id, version, importe, entregas(proveedor, numero, fecha), tiendas(nombre), cadenas(nombre), caso_lineas(nombre, unidad, esperado, contado, danado, importe)')
     .eq('estado', 'por_redactar')
     .order('creado_at')
     .limit(POR_RONDA);
@@ -79,7 +80,7 @@ servir(async (req) => {
       const entrada = await entradaIa(c);
       const { asunto, cuerpo } = redactarReclamacion(c, entrada);
       const { error: fallo } = await db.rpc('guardar_borrador', {
-        caso: f.id, texto_asunto: asunto, texto_cuerpo: cuerpo, autor_texto: entrada ? 'ia' : 'plantilla',
+        caso: f.id, leida: f.version, texto_asunto: asunto, texto_cuerpo: cuerpo, autor_texto: entrada ? 'ia' : 'plantilla',
       });
       if (fallo) throw fallo;
     }),

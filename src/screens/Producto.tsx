@@ -1,54 +1,42 @@
 import { useState } from 'react';
 import Header from '../components/Header';
 import { IconRecepciones, IconRevisar, IconRotura, IconWarning } from '../components/icons';
-import { Body, Button, Dato, Estado, Footer, Foto, ListRow, RADIUS, Segmented } from '../components/ui';
-import { cajasN } from '../data/fixtures';
-import {
-  diaTexto,
-  entradasDe,
-  estadoLinea,
-  porRevisar,
-  textoDiferencia,
-  type Datos,
-  type Diferencia,
-  type Producto as TProducto,
-} from '../data/demo';
+import { Body, Button, Dato, Estado, Footer, Foto, ListRow, RADIUS, Segmented, Vacio } from '../components/ui';
+import { cantidad } from '../../supabase/functions/_shared/reglas';
+import { cadTexto, cajasN, contadoDe, diaTexto, entradasDe, estadoLinea, hora, IMPUTA, porRevisar, textoDiferencia, type Diferencia } from '../datos/logica';
+import type { Datos, Producto as TProducto } from '../datos/tipos';
+import { ESTADO_ROTURA } from './Rotura';
 
 type Props = {
   datos: Datos;
   producto: TProducto;
   onBack: () => void;
-  onRecepcion: (albaran: string) => void;
+  onRecepcion: (id: string) => void;
   onDiferencia: (d: Diferencia) => void;
-  onRecuento: () => void;
-  onRotura: () => void;
+  onAbrirRotura: (id: string) => void;
+  /** Missing for whoever does not work in a store. */
+  onRecuento?: () => void;
+  onRotura?: () => void;
 };
 
-const Vacio = ({ children }: { children: string }) => (
-  <div style={{ padding: '14px 0', font: '400 15px/1.4 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-    {children}
-  </div>
-);
-
-export default function Producto({ datos, producto, onBack, onRecepcion, onDiferencia, onRecuento, onRotura }: Props) {
+export default function Producto({ datos, producto, onBack, onRecepcion, onDiferencia, onAbrirRotura, onRecuento, onRotura }: Props) {
   const [tab, setTab] = useState<'rec' | 'rot'>('rec');
-  const entradas = entradasDe(datos, producto.id);
-  const roturas = datos.roturas.filter((r) => r.producto === producto.id);
-  const pendientes = entradas.filter((e) => porRevisar(e.linea));
+  const entradas = entradasDe(datos, producto);
+  const roturas = datos.roturas.filter((r) => r.producto_id === producto.id);
+  const pendientes = entradas.filter((e) => porRevisar(e.entrega, e.linea));
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header onBack={onBack} title="Producto" />
       <Body gap={16}>
         <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-          <Foto src={producto.foto ?? null} alt="Etiqueta del producto" size={72} />
+          <Foto foto={producto.foto} alt="Etiqueta del producto" size={72} />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
             <h2 style={{ margin: 0, font: '600 18px/1.2 var(--font-heading)', color: 'var(--foreground)' }}>
               {producto.nombre}
             </h2>
             <div style={{ font: '400 13px/1.35 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-              {producto.ean ? `EAN ${producto.ean}` : 'Sin EAN'}
-              {producto.otrosEan?.map((e) => ` · ${e}`)}
+              {producto.eans.length ? `EAN ${producto.eans.join(' · ')}` : 'Sin EAN'}
               <br />
               {producto.formato}
             </div>
@@ -56,15 +44,17 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
-          <Dato label={producto.recontado ? 'Recontado hoy' : 'Según la app'}>{cajasN(producto.cajas)}</Dato>
+          <Dato label="Última cantidad vista">
+            {producto.visto ? `${cajasN(producto.visto.cajas)} · ${diaTexto(producto.visto.at)}` : 'Sin contar'}
+          </Dato>
           <Dato label="Próxima caducidad">
-            {producto.cad ? `${producto.cad}${producto.lote ? ` · ${producto.lote}` : ''}` : 'Sin leer'}
+            {producto.cad ? `${cadTexto(producto.cad)}${producto.lote ? ` · ${producto.lote}` : ''}` : 'Sin leer'}
           </Dato>
         </div>
 
         {pendientes.map((e) => (
           <button
-            key={e.recepcion.albaran}
+            key={e.linea.id}
             type="button"
             onClick={() => onDiferencia(e)}
             className="press"
@@ -84,10 +74,10 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
             <IconWarning size={22} />
             <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ font: '600 15px/1.2 var(--font-sans)' }}>
-                {textoDiferencia(e.linea.esperado, e.linea.real)} sin revisar
+                {textoDiferencia(e.linea.esperado, e.linea.contado!)} sin revisar
               </span>
               <span style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--foreground)' }}>
-                {e.recepcion.albaran} · {diaTexto(e.recepcion.dia)} {e.recepcion.hora}
+                {e.entrega.numero || e.entrega.proveedor} · {diaTexto(e.entrega.cerrada_at!)} {hora(e.entrega.cerrada_at!)}
               </span>
             </span>
           </button>
@@ -105,18 +95,18 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
           />
           {tab === 'rec' &&
             (entradas.length ? (
-              entradas.map(({ recepcion, linea }, i) => {
+              entradas.map(({ entrega, linea }, i) => {
                 const e = estadoLinea(linea);
                 return (
                   <ListRow
-                    key={recepcion.albaran}
-                    onClick={() => onRecepcion(recepcion.albaran)}
-                    title={recepcion.proveedor}
-                    sub={`${diaTexto(recepcion.dia)} · ${recepcion.albaran}`}
+                    key={linea.id}
+                    onClick={() => onRecepcion(entrega.id)}
+                    title={entrega.proveedor}
+                    sub={[diaTexto(entrega.cerrada_at!), entrega.numero].filter(Boolean).join(' · ')}
                     right={
                       <Estado
                         tono={e.tono}
-                        meta={linea.sinEscanear ? `${linea.esperado} previstas` : `${linea.real} de ${linea.esperado}`}
+                        meta={linea.contado === null ? `${cantidad(linea.esperado)} previstas` : `${cantidad(contadoDe(linea)!)} de ${cantidad(linea.esperado)}`}
                       >
                         {e.texto}
                       </Estado>
@@ -133,11 +123,12 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
               roturas.map((r, i) => (
                 <ListRow
                   key={r.id}
+                  onClick={() => onAbrirRotura(r.id)}
                   title={r.motivo}
-                  sub={`${diaTexto(r.dia)} · imputa ${r.imputa}`}
+                  sub={`${diaTexto(r.ocurrida_at)} · imputa ${IMPUTA[r.origen]}`}
                   right={
-                    <Estado tono={r.estado === 'Pendiente' ? 'neutro' : 'apagado'} meta={cajasN(r.cajas)}>
-                      {r.estado}
+                    <Estado tono={r.estado === 'pendiente' ? 'neutro' : 'apagado'} meta={cajasN(r.cajas)}>
+                      {ESTADO_ROTURA[r.estado]}
                     </Estado>
                   }
                   last={i === roturas.length - 1}
@@ -148,18 +139,20 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
             ))}
         </div>
       </Body>
-      <Footer>
-        <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />} style={{ flex: '1 1 0' }}>
-          Roturar
-        </Button>
+      {(pendientes.length > 0 || onRecuento) && <Footer>
+        {onRotura && (
+          <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />} style={{ flex: '1 1 0' }}>
+            Roturar
+          </Button>
+        )}
         <Button
-          onClick={() => (pendientes.length ? onDiferencia(pendientes[0]) : onRecuento())}
+          onClick={() => (pendientes.length ? onDiferencia(pendientes[0]) : onRecuento?.())}
           icon={<IconRevisar size={22} />}
           style={{ flex: '1 1 0' }}
         >
-          Revisar
+          {pendientes.length ? 'Revisar' : 'Contar'}
         </Button>
-      </Footer>
+      </Footer>}
     </div>
   );
 }

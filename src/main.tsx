@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { loadDesignSystem } from './ds';
-import Raiz from './Raiz';
+import App from './App';
 
 // The splash theme resets the configured bar style, leaving white icons on white.
 if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: SystemBarsStyle.Light }).catch(() => {});
@@ -10,7 +10,7 @@ if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: SystemBarsSt
 loadDesignSystem().then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <Raiz />
+      <App />
     </StrictMode>,
   );
 });

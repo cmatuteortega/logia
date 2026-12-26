@@ -1,66 +1,28 @@
-import type { LineaLeida, MotivoConteo } from '../../supabase/functions/_shared/reglas';
+import type { Base, Entrega, Operacion } from '../datos/tipos';
 
 // What the phone keeps until the server has it. IndexedDB and not localStorage because
 // photos are large, and because it survives Android killing the app mid-delivery.
 
-export type Linea = LineaLeida & {
-  id: string;
-  /** Null until someone checks the line. */
-  contado: number | null;
-  danado: number;
-  modo: 'ciegas' | 'bloque' | 'manual' | null;
-  corregida: boolean;
-  /** Why the app asks to count it; null for the lines accepted together. */
-  conteo: MotivoConteo | null;
-};
+export type EntregaLocal = Entrega & { usuario: string; revSubida: number };
 
-export type FotoRef = {
-  id: string;
-  tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'apunte';
-  ruta: string;
-  linea_id: string | null;
-};
+/** `subida`: the server has it, but its answer is not in the copy below yet. */
+export type OperacionLocal = Operacion & { id: string; usuario: string; subida: boolean; error: string | null };
 
-export type Entrega = {
-  id: string;
-  usuario: string;
-  proveedor: string;
-  numero: string;
-  fecha: string;
-  estado: 'por_leer' | 'en_curso' | 'cerrada';
-  /** The photo reached the AI and nothing usable came back. */
-  ilegible: boolean;
-  rev: number;
-  revSubida: number;
-  iniciada_at: string;
-  cerrada_at: string | null;
-  lineas: Linea[];
-  fotos: FotoRef[];
-  /** The server refused it. Kept on the phone and shown, never dropped. */
-  error: string | null;
-};
-
-/** Any other write: the name of a database function that is safe to repeat. */
-export type Operacion = {
-  id: string;
-  usuario: string;
-  rpc: 'guardar_apunte' | 'responder_tarea';
-  args: Record<string, unknown>;
-  creada_at: string;
-  error: string | null;
-};
+/** Last copy of what the server knows, so everything can be consulted without coverage. */
+export type Copia = { id: string; usuario: string; base: Base; cursores: Record<string, string>; at: number };
 
 export type FotoLocal = { id: string; usuario: string; ruta: string; blob: Blob; subida: boolean; error: string | null };
 
-type Tablas = { entregas: Entrega; operaciones: Operacion; fotos: FotoLocal };
+type Tablas = { entregas: EntregaLocal; operaciones: OperacionLocal; fotos: FotoLocal; copia: Copia };
 
 let abierta: Promise<IDBDatabase> | null = null;
 
 const abrir = () =>
   (abierta ??= new Promise((ok, ko) => {
-    const r = indexedDB.open('logia', 1);
+    const r = indexedDB.open('logia', 2);
     r.onupgradeneeded = () => {
-      for (const t of ['entregas', 'operaciones', 'fotos']) r.result.createObjectStore(t, { keyPath: 'id' });
+      for (const t of ['entregas', 'operaciones', 'fotos', 'copia'])
+        if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
     };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => {
@@ -129,4 +91,4 @@ export async function cambiar<T extends keyof Tablas>(tabla: T, id: string, fn: 
 
 /** An edit made by a person: bumps the revision so it gets uploaded. */
 export const editar = (id: string, fn: (e: Entrega) => Partial<Entrega>) =>
-  cambiar('entregas', id, (e) => (e.estado === 'cerrada' ? e : { ...e, ...fn(e), rev: e.rev + 1, error: null }));
+  cambiar('entregas', id, (e) => (e.estado === 'cerrada' || e.estado === 'descartada' ? e : { ...e, ...fn(e), rev: e.rev + 1, error: null }));

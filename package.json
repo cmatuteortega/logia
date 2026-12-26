@@ -17,6 +17,7 @@
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@zxing/library": "^0.23.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.96.0",
     "react": "18.3.1",

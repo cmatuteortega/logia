@@ -2,14 +2,12 @@ import { useCallback, useState } from 'react';
 import type { CamMode } from '../screens/Camera';
 
 export type Ruta =
-  | { s: 'landing' | 'chat' | 'hist' | 'lineas' | 'form' | 'revisar' | 'roturaOrigen' | 'roturaForm' }
-  | { s: 'camera'; mode: CamMode; ean?: string }
+  | { s: 'landing' | 'chat' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' }
+  | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
+  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'recuento' | 'rotura' | 'tarea' | 'caso'; id: string }
+  | { s: 'form' | 'diferencia'; id: string; linea: string }
   | { s: 'buscar'; unir?: string }
-  | { s: 'sinFicha'; ean: string }
-  | { s: 'producto'; id: string }
-  | { s: 'recepcion'; albaran: string }
-  | { s: 'diferencia'; albaran: string; producto: string }
-  | { s: 'recuento'; producto: string };
+  | { s: 'sinFicha'; ean: string };
 
 const INICIO: Ruta[] = [{ s: 'landing' }];
 const misma = (a: Ruta, b: Ruta) => JSON.stringify(a) === JSON.stringify(b);

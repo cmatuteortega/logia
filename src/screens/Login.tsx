@@ -3,9 +3,17 @@ import Header from '../components/Header';
 import { Button, RADIUS } from '../components/ui';
 import { useCamera } from '../hooks/useCamera';
 import { useQrScanner } from '../hooks/useQrScanner';
-import { DEV_LOGIN, loginAsDev, loginWithPassword, loginWithQr, type Usuario } from '../services/auth';
+import type { Usuario } from '../datos/tipos';
 
-type Props = { onLogin: (u: Usuario) => void };
+/** Who checks the badge and the password: the server, or the sample list in the demo. */
+export type Acceso = {
+  /** Null when the code is not a badge of ours; it fails when the badge no longer works. */
+  qr: (texto: string) => Promise<Usuario | null>;
+  clave: (usuario: string, password: string) => Promise<Usuario>;
+  campo: 'Correo' | 'Usuario';
+};
+
+type Props = { acceso: Acceso; onLogin: (u: Usuario) => void; onDemo: () => void };
 
 const QR_ERROR_MS = 2500;
 
@@ -41,58 +49,53 @@ const LABEL = {
   color: 'var(--foreground)',
 };
 
-function DevButton({ onLogin, color }: Props & { color: string }) {
-  if (!DEV_LOGIN) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        const u = loginAsDev();
-        if (u) onLogin(u);
-      }}
-      className="press"
-      style={{
-        height: 48,
-        background: 'transparent',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: RADIUS,
-        border: '1px dashed currentColor',
-        font: '500 13px var(--font-mono)',
-        color,
-        cursor: 'pointer',
-        flexShrink: 0,
-      }}
-    >
-      Acceso dev
-    </button>
-  );
-}
+const DemoButton = ({ onDemo, color }: { onDemo: () => void; color: string }) => (
+  <button
+    type="button"
+    onClick={onDemo}
+    className="press"
+    style={{ height: 44, border: 0, background: 'transparent', font: '600 14px var(--font-sans)', color, cursor: 'pointer', flexShrink: 0 }}
+  >
+    Ver la demostración
+  </button>
+);
 
-function QrLogin({ onLogin, onPassword }: Props & { onPassword: () => void }) {
+function QrLogin({ acceso, onLogin, onDemo, onPassword }: Props & { onPassword: () => void }) {
   const cam = useCamera(true);
-  const [invalid, setInvalid] = useState(false);
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState(false);
+  // The camera sees the same badge several times a second.
+  const ocupado = useRef(false);
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useQrScanner(cam.videoRef, cam.ready, (text) => {
-    const u = loginWithQr(text);
-    if (u) {
-      onLogin(u);
-      return;
-    }
-    window.clearTimeout(timer.current);
-    setInvalid(true);
-    timer.current = window.setTimeout(() => setInvalid(false), QR_ERROR_MS);
+    if (ocupado.current) return;
+    ocupado.current = true;
+    setEntrando(true);
+    const fallar = (motivo: string) => {
+      setInvalid(motivo);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        ocupado.current = false;
+        setInvalid(null);
+      }, QR_ERROR_MS);
+    };
+    acceso
+      .qr(text)
+      .then(
+        (u) => (u ? onLogin(u) : fallar('Este QR no es de una tarjeta de empleado')),
+        (e: Error) => fallar(e.message),
+      )
+      .finally(() => setEntrando(false));
   });
 
   const hint = cam.failed
-    ? 'Sin acceso a la cámara. Entra con usuario y contraseña.'
-    : invalid
-      ? 'Este QR no es de una tarjeta de empleado'
-      : 'Centra el QR de tu tarjeta de empleado';
+    ? `Sin acceso a la cámara. Entra con ${acceso.campo.toLowerCase()} y contraseña.`
+    : invalid ?? (entrando
+      ? 'Entrando…'
+      : 'Centra el QR de tu tarjeta de empleado');
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: '#14100c' }}>
@@ -187,38 +190,40 @@ function QrLogin({ onLogin, onPassword }: Props & { onPassword: () => void }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '14px 16px 18px', flexShrink: 0 }}>
           <Button onClick={onPassword} variant="onDark">
-            Entrar con usuario y contraseña
+            Entrar con {acceso.campo.toLowerCase()} y contraseña
           </Button>
-          <DevButton onLogin={onLogin} color="rgba(255,255,255,.7)" />
+          <DemoButton onDemo={onDemo} color="rgba(255,255,255,.8)" />
         </div>
       </div>
     </div>
   );
 }
 
-function PasswordLogin({ onLogin, onBack }: Props & { onBack: () => void }) {
+function PasswordLogin({ acceso, onLogin, onDemo, onBack }: Props & { onBack: () => void }) {
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(false);
-  const ready = !!usuario.trim() && !!password;
+  const [error, setError] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState(false);
+  const ready = !!usuario.trim() && !!password && !entrando;
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!ready) return;
-    const u = loginWithPassword(usuario, password);
-    if (u) {
-      onLogin(u);
-      return;
+    setEntrando(true);
+    try {
+      onLogin(await acceso.clave(usuario, password));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se ha podido entrar.');
+      setPassword('');
+      setEntrando(false);
     }
-    setError(true);
-    setPassword('');
   };
 
   return (
     <div style={{ height: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={onBack} title="Entrar con usuario" sub="Volver para escanear el QR" />
+      <Header onBack={onBack} title={`Entrar con ${acceso.campo.toLowerCase()}`} sub="Volver para escanear el QR" />
       <form
-        onSubmit={submit}
+        onSubmit={(e) => void submit(e)}
         className="no-shrink"
         style={{
           flex: 1,
@@ -231,12 +236,12 @@ function PasswordLogin({ onLogin, onBack }: Props & { onBack: () => void }) {
         }}
       >
         <label style={LABEL}>
-          Usuario
+          {acceso.campo}
           <input
             value={usuario}
             onChange={(e) => {
               setUsuario(e.target.value);
-              setError(false);
+              setError(null);
             }}
             autoComplete="username"
             autoCapitalize="none"
@@ -253,7 +258,7 @@ function PasswordLogin({ onLogin, onBack }: Props & { onBack: () => void }) {
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
-              setError(false);
+              setError(null);
             }}
             autoComplete="current-password"
             style={{ ...FIELD, borderColor: error ? 'var(--destructive)' : 'var(--border)' }}
@@ -261,23 +266,19 @@ function PasswordLogin({ onLogin, onBack }: Props & { onBack: () => void }) {
         </label>
         {error && (
           <div role="alert" style={{ font: '500 13px/1.35 var(--font-sans)', color: 'var(--destructive)' }}>
-            Usuario o contraseña incorrectos.
+            {error}
           </div>
         )}
         <Button type="submit" disabled={!ready}>
-          Entrar
+          {entrando ? 'Entrando…' : 'Entrar'}
         </Button>
-        <DevButton onLogin={onLogin} color="var(--muted-foreground)" />
+        <DemoButton onDemo={onDemo} color="var(--primary)" />
       </form>
     </div>
   );
 }
 
-export default function Login({ onLogin }: Props) {
+export default function Login(p: Props) {
   const [mode, setMode] = useState<'qr' | 'password'>('qr');
-  return mode === 'qr' ? (
-    <QrLogin onLogin={onLogin} onPassword={() => setMode('password')} />
-  ) : (
-    <PasswordLogin onLogin={onLogin} onBack={() => setMode('qr')} />
-  );
+  return mode === 'qr' ? <QrLogin {...p} onPassword={() => setMode('password')} /> : <PasswordLogin {...p} onBack={() => setMode('qr')} />;
 }

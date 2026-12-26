@@ -4,6 +4,18 @@ const MAX_EDGE = 1920;
 
 type TorchConstraint = MediaTrackConstraintSet & { torch?: boolean };
 
+/** Photos leave the phone small enough for a weak signal and still legible. */
+export async function reducir(origen: Blob | HTMLVideoElement): Promise<Blob> {
+  const img = origen instanceof Blob ? await createImageBitmap(origen) : origen;
+  const [w, h] = img instanceof HTMLVideoElement ? [img.videoWidth, img.videoHeight] : [img.width, img.height];
+  const k = Math.min(1, MAX_EDGE / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('foto vacía'))), 'image/jpeg', 0.82));
+}
+
 /** Rear-facing preview + still capture. Falls back silently to the placeholder
  *  viewfinder when there is no camera or the user denies permission. */
 export function useCamera(active: boolean) {
@@ -64,17 +76,9 @@ export function useCamera(active: boolean) {
     }
   }, [torch, torchSupported]);
 
-  const capture = useCallback((): string | null => {
+  const capture = useCallback(async (): Promise<Blob | null> => {
     const video = videoRef.current;
-    if (!video || !video.videoWidth) return null;
-    const scale = Math.min(1, MAX_EDGE / Math.max(video.videoWidth, video.videoHeight));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.82);
+    return video?.videoWidth ? reducir(video) : null;
   }, []);
 
   return { videoRef, ready, failed, torch, torchSupported, toggleTorch, capture };

@@ -32,29 +32,38 @@ async function aWav(grabado: Blob): Promise<Blob> {
   return new Blob([v], { type: 'audio/wav' });
 }
 
-/** Tap to talk, tap to finish: holding a button does not work with a box in the other hand. */
+/** Works both ways: tap to start and tap to finish (`alternar`), or hold (`empezar`, `parar`). */
 export function useGrabacion(alTerminar: (wav: Blob) => void, alFallar: () => void) {
   const [grabando, setGrabando] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const cb = useRef({ alTerminar, alFallar });
   cb.current = { alTerminar, alFallar };
   const vivo = useRef(true);
+  /** Off when the button is released before the microphone has even opened. */
+  const quiere = useRef(false);
+
+  const parar = useCallback(() => {
+    quiere.current = false;
+    if (rec.current?.state === 'recording') rec.current.stop();
+  }, []);
 
   useEffect(() => {
     vivo.current = true;
     return () => {
       vivo.current = false;
-      if (rec.current?.state === 'recording') rec.current.stop();
+      parar();
     };
-  }, []);
+  }, [parar]);
 
-  const alternar = useCallback(async () => {
-    if (rec.current?.state === 'recording') {
-      rec.current.stop();
-      return;
-    }
+  const empezar = useCallback(async () => {
+    if (rec.current?.state === 'recording') return;
+    quiere.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!quiere.current || !vivo.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const r = new MediaRecorder(stream);
       const trozos: Blob[] = [];
       r.ondataavailable = (e) => trozos.push(e.data);
@@ -77,5 +86,10 @@ export function useGrabacion(alTerminar: (wav: Blob) => void, alFallar: () => vo
     }
   }, []);
 
-  return { grabando, alternar };
+  const alternar = useCallback(() => {
+    if (rec.current?.state === 'recording') parar();
+    else void empezar();
+  }, [empezar, parar]);
+
+  return { grabando, empezar, parar, alternar };
 }

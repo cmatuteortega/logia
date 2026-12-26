@@ -458,7 +458,9 @@
 
   "functions": {
     // The scheduler has no user session: the function checks its own secret or the session.
-    "agente": { "verify_jwt": false }
+    "agente": { "verify_jwt": false },
+    // Whoever shows a badge has no session yet: the function checks the card.
+    "tarjeta": { "verify_jwt": false }
   },
   "edge_runtime": {
     "enabled": true,

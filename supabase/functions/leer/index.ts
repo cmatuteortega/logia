@@ -1,6 +1,6 @@
 // Reads what a person shows or says: a delivery note, a label or a note about a problem.
 // It only proposes. Nothing is stored here; the person confirms it in the app.
-import { fechaIso, type LineaLeida } from '../_shared/reglas.ts';
+import { eanValido, fechaIso, MOTIVOS, type LineaLeida } from '../_shared/reglas.ts';
 import { clienteDe, gemini, json, servir, type Parte } from '../_shared/servidor.ts';
 
 const SISTEMA =
@@ -17,26 +17,29 @@ const ALBARAN = {
     proveedor: T,
     numero: T,
     fecha: T,
+    palets: N,
     lineas: {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
         properties: {
           nombre: T, ean: T, lote: T, caducidad: T, unidad: T,
-          cajas: N, kilos: N, precio: N, importe: N, confianza: { type: 'NUMBER' },
+          cajas: N, kilos: N, precio: N, importe: N, uds_caja: N, fresco: { type: 'BOOLEAN' }, confianza: { type: 'NUMBER' },
         },
-        required: ['nombre', 'cajas', 'confianza'],
+        required: ['nombre', 'cajas', 'fresco', 'confianza'],
       },
     },
   },
   required: ['proveedor', 'numero', 'lineas'],
 };
-const ETIQUETA = { type: 'OBJECT', properties: { ean: T, lote: T, caducidad: T }, required: ['ean', 'lote', 'caducidad'] };
-const APUNTE = {
+const ETIQUETA = { type: 'OBJECT', properties: { nombre: T, ean: T, lote: T, caducidad: T }, required: ['ean', 'lote', 'caducidad'] };
+const ROTURA = {
   type: 'OBJECT',
-  properties: { tipo: { type: 'STRING', enum: ['rotura', 'merma', 'aviso'] }, producto: T, cantidad: N, unidad: T, motivo: T },
-  required: ['tipo', 'producto', 'motivo'],
+  properties: { producto: T, cajas: N, motivo: { type: 'STRING', enum: MOTIVOS }, observaciones: T },
+  required: ['producto', 'motivo'],
 };
+const NUMERO = { type: 'OBJECT', properties: { proveedor: T, numero: T }, required: ['proveedor', 'numero'] };
+const DICTADO = { type: 'OBJECT', properties: { texto: T }, required: ['texto'] };
 const CONTEO = {
   type: 'OBJECT',
   properties: { entendido: { type: 'BOOLEAN' }, contado: N, danado: N },
@@ -45,6 +48,10 @@ const CONTEO = {
 
 const MAX_BASE64 = 11_000_000; // about 8 MB of file
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const ean = (v: unknown) => {
+  const t = txt(v).replace(/\D/g, '');
+  return eanValido(t) ? t : '';
+};
 const txt = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 300) : '');
 
 servir(async (req) => {
@@ -75,10 +82,12 @@ servir(async (req) => {
 
   switch (p.tipo) {
     case 'albaran': {
-      const r = await pedir<{ proveedor: string; numero: string; fecha?: string; lineas: Record<string, unknown>[] }>(
+      const r = await pedir<{ proveedor: string; numero: string; fecha?: string; palets?: number; lineas: Record<string, unknown>[] }>(
         'Extrae el albarán: proveedor (quien vende), número, fecha y todas las líneas. "cajas" es el número de bultos ' +
           'de la línea; "unidad", el formato ("caja 5 kg"). "kilos" es el peso total de la línea, "precio" el precio ' +
-          'unitario e "importe" el total de la línea sin IVA. Fechas en DD/MM/AAAA. "confianza" va de 0 a 1 e indica ' +
+          'unitario e "importe" el total de la línea sin IVA. "uds_caja", las unidades de cada caja si lo pone. "fresco" es ' +
+          'true si es un producto fresco o de caducidad corta (fruta, verdura, carne, pescado, lácteo, pan). "palets", ' +
+          'los palets de la entrega si lo pone. Fechas en DD/MM/AAAA. "confianza" va de 0 a 1 e indica ' +
           'lo seguro que estás de haber leído bien el nombre y las cifras de esa línea.',
         ALBARAN,
       );
@@ -86,7 +95,7 @@ servir(async (req) => {
         .filter((l) => txt(l.nombre))
         .map((l): LineaLeida => ({
           nombre: txt(l.nombre),
-          ean: txt(l.ean).replace(/\D/g, ''),
+          ean: ean(l.ean),
           lote: txt(l.lote),
           caducidad: fechaIso(txt(l.caducidad)),
           unidad: txt(l.unidad),
@@ -94,36 +103,49 @@ servir(async (req) => {
           kilos: num(l.kilos),
           precio: num(l.precio),
           importe: num(l.importe),
+          uds_caja: num(l.uds_caja) || null,
+          fresco: l.fresco === true,
           // Without a quantity there is nothing to compare: always ask.
           confianza: num(l.cajas) ? Math.min(1, num(l.confianza) ?? 0) : 0,
         }));
       if (!r || !lineas.length) return ilegible();
-      const { data: fallos } = await db.rpc('fallos_proveedor', { nombre_proveedor: txt(r.proveedor) });
+      const { data: historial } = await db.rpc('historial_proveedor', { nombre_proveedor: txt(r.proveedor) });
       return json(200, {
         proveedor: txt(r.proveedor),
         numero: txt(r.numero),
         fecha: txt(r.fecha),
+        palets: num(r.palets) === null ? null : Math.round(num(r.palets)!),
         lineas,
-        fallos: (fallos ?? []).map((f: { clave: string } | string) => (typeof f === 'string' ? f : f.clave)),
+        historial: historial ?? [],
       });
     }
     case 'etiqueta': {
       const r = await pedir<Record<string, unknown>>(
-        'Lee la etiqueta: EAN (solo dígitos), lote y fecha de caducidad o consumo preferente en DD/MM/AAAA.',
+        'Lee la etiqueta: nombre del producto, EAN (solo dígitos), lote y fecha de caducidad o consumo preferente en DD/MM/AAAA.',
         ETIQUETA,
       );
       if (!r) return ilegible();
-      return json(200, { ean: txt(r.ean).replace(/\D/g, ''), lote: txt(r.lote), caducidad: fechaIso(txt(r.caducidad)) });
+      return json(200, { nombre: txt(r.nombre), ean: ean(r.ean), lote: txt(r.lote), caducidad: fechaIso(txt(r.caducidad)) });
     }
-    case 'apunte': {
+    case 'rotura': {
       const r = await pedir<Record<string, unknown>>(
-        'Un empleado enseña o cuenta un problema. Tipo: "rotura" si algo está roto o dañado, "merma" si se tira o ' +
-          'caduca, "aviso" para lo demás. Saca el producto, la cantidad con su unidad si la dice, y el motivo en una frase corta.',
-        APUNTE,
+        'Un empleado enseña o cuenta una rotura o una merma. Saca el producto, cuántas cajas son si lo dice, el motivo ' +
+          'que mejor encaje ("Merma" si se tira o ha caducado) y, en observaciones, una frase corta con lo que ha pasado.',
+        ROTURA,
       );
       if (!r) return ilegible();
-      const tipo = ['rotura', 'merma', 'aviso'].includes(txt(r.tipo)) ? txt(r.tipo) : 'aviso';
-      return json(200, { tipo, producto: txt(r.producto), cantidad: num(r.cantidad), unidad: txt(r.unidad), motivo: txt(r.motivo) });
+      const motivo = MOTIVOS.includes(txt(r.motivo)) ? txt(r.motivo) : MOTIVOS[1];
+      return json(200, { producto: txt(r.producto), cajas: num(r.cajas), motivo, observaciones: txt(r.observaciones) });
+    }
+    case 'numero': {
+      const r = await pedir<Record<string, unknown>>('Es un albarán. Lee solo el proveedor (quien vende) y el número de albarán.', NUMERO);
+      if (!r || !txt(r.numero)) return ilegible();
+      return json(200, { proveedor: txt(r.proveedor), numero: txt(r.numero) });
+    }
+    case 'dictado': {
+      const r = await pedir<Record<string, unknown>>('Transcribe lo que dice la persona, tal cual. Si no se entiende, deja el texto vacío.', DICTADO);
+      if (!r || !txt(r.texto)) return ilegible();
+      return json(200, { texto: txt(r.texto) });
     }
     case 'conteo': {
       const r = await pedir<Record<string, unknown>>(

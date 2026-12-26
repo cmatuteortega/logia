@@ -15,7 +15,7 @@ export function useWide(): boolean {
 }
 
 /** Fills the window and keeps clear of the system bars. */
-export default function Shell({ children }: { children: ReactNode }) {
+export default function Shell({ franja, children }: { /** Strip above every screen. */ franja?: ReactNode; children: ReactNode }) {
   return (
     <div
       style={{
@@ -24,12 +24,16 @@ export default function Shell({ children }: { children: ReactNode }) {
         paddingTop: 'env(safe-area-inset-top)',
         paddingBottom: 'env(safe-area-inset-bottom)',
         background: 'var(--background)',
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
+      {franja}
       <div
         style={{
           position: 'relative',
-          height: '100%',
+          flex: 1,
+          minHeight: 0,
           background: 'var(--background)',
           fontFamily: 'var(--font-sans)',
           overflow: 'hidden',

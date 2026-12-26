@@ -1,5 +1,6 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
-import type { AlbaranLeido } from '../../supabase/functions/_shared/reglas';
+import { ErrorLectura, type EtiquetaLeida, type RoturaLeida } from '../datos/fuente';
+import type { AlbaranLeido, Turno, Usuario } from '../datos/tipos';
 
 // Both values are public by design: the database decides what each session may see.
 const URL = import.meta.env.VITE_SUPABASE_URL;
@@ -10,50 +11,67 @@ export const CONFIGURADA = !!URL && !!KEY;
 
 export const db = createClient(URL || 'http://sin-configurar.invalid', KEY || 'sin-configurar');
 
-export type Perfil = {
-  id: string;
-  cadena_id: string;
-  tienda_id: string | null;
-  nombre: string;
-  rol: 'tienda' | 'oficina';
-  tienda: string;
-  cadena: string;
-};
-
-const PERFIL_KEY = 'logia.perfil';
+const PERFIL_KEY = 'logia.usuario';
+const QR_PREFIX = 'logia:emp:';
 
 /** Kept on the phone so the app opens without coverage. It grants nothing by itself. */
-export function perfilGuardado(): Perfil | null {
+export function usuarioGuardado(): Usuario | null {
   try {
-    return JSON.parse(localStorage.getItem(PERFIL_KEY) ?? 'null') as Perfil | null;
+    return JSON.parse(localStorage.getItem(PERFIL_KEY) ?? 'null') as Usuario | null;
   } catch {
     return null;
   }
 }
 
-export async function entrar(email: string, password: string): Promise<Perfil> {
-  const { data, error } = await db.auth.signInWithPassword({ email: email.trim(), password });
-  if (error) {
-    throw new Error(
-      error.status === 400 ? 'Correo o contraseña incorrectos.' : 'No se ha podido entrar. Comprueba la conexión.',
-    );
-  }
-  const { data: p } = await db
+async function abrirPerfil(id: string): Promise<Usuario> {
+  const { data } = await db
     .from('perfiles')
     .select('id, cadena_id, tienda_id, nombre, rol, tiendas(nombre), cadenas(nombre)')
-    .eq('id', data.user.id)
+    .eq('id', id)
     .maybeSingle();
-  if (!p) {
+  if (!data) {
     await db.auth.signOut({ scope: 'local' });
     throw new Error('Tu usuario todavía no tiene tienda asignada.');
   }
-  const { tiendas, cadenas, ...resto } = p as unknown as Omit<Perfil, 'tienda' | 'cadena'> & {
-    tiendas: { nombre: string } | null;
-    cadenas: { nombre: string };
+  const p = data as unknown as {
+    id: string; cadena_id: string; tienda_id: string | null; nombre: string; rol: string;
+    tiendas: { nombre: string } | null; cadenas: { nombre: string };
   };
-  const perfil: Perfil = { ...resto, tienda: tiendas?.nombre ?? 'Oficina', cadena: cadenas.nombre };
-  localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil));
-  return perfil;
+  const oficina = p.rol === 'oficina';
+  const usuario: Usuario = {
+    id: p.id,
+    nombre: p.nombre,
+    oficina,
+    cargo: !oficina ? 'Operario' : p.tienda_id ? 'Responsable' : 'Oficina',
+    cadena_id: p.cadena_id,
+    cadena: p.cadenas.nombre,
+    tienda_id: p.tienda_id,
+    tienda: p.tiendas?.nombre ?? 'Todas las tiendas',
+  };
+  localStorage.setItem(PERFIL_KEY, JSON.stringify(usuario));
+  return usuario;
+}
+
+const SIN_RED = 'No se ha podido entrar. Comprueba la conexión.';
+
+export async function entrarConClave(email: string, password: string): Promise<Usuario> {
+  const { data, error } = await db.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw new Error(error.status === 400 ? 'Correo o contraseña incorrectos.' : SIN_RED);
+  return abrirPerfil(data.user.id);
+}
+
+/** Text of a scanned badge → session, or null when the code is not one of ours. */
+export async function entrarConTarjeta(texto: string): Promise<Usuario | null> {
+  const t = texto.trim();
+  if (!t.startsWith(QR_PREFIX)) return null;
+  const { data, error } = await db.functions.invoke('tarjeta', { body: { codigo: t.slice(QR_PREFIX.length) } });
+  if (error) {
+    if (error instanceof FunctionsHttpError && (error.context as Response).status === 401) throw new Error('Esta tarjeta ya no sirve. Pide otra.');
+    throw new Error(SIN_RED);
+  }
+  const { data: s, error: e } = await db.auth.verifyOtp({ token_hash: (data as { token_hash: string }).token_hash, type: 'magiclink' });
+  if (e || !s.user) throw new Error(SIN_RED);
+  return abrirPerfil(s.user.id);
 }
 
 export async function salir() {
@@ -61,18 +79,13 @@ export async function salir() {
   await db.auth.signOut({ scope: 'local' });
 }
 
-export type Fallo = 'ilegible' | 'sin_conexion';
-export class ErrorLectura extends Error {
-  constructor(readonly fallo: Fallo) {
-    super(fallo);
-  }
-}
-
 type Lecturas = {
   albaran: AlbaranLeido;
-  etiqueta: { ean: string; lote: string; caducidad: string | null };
-  apunte: { tipo: 'rotura' | 'merma' | 'aviso'; producto: string; cantidad: number | null; unidad: string; motivo: string };
+  etiqueta: EtiquetaLeida;
+  numero: { proveedor: string; numero: string };
+  rotura: RoturaLeida;
   conteo: { contado: number; danado: number };
+  dictado: { texto: string };
 };
 
 const base64 = (b: Blob) =>
@@ -83,9 +96,14 @@ const base64 = (b: Blob) =>
     r.readAsDataURL(b);
   });
 
+const fallo = (error: unknown) =>
+  new ErrorLectura(
+    error instanceof FunctionsHttpError && [400, 413, 502].includes((error.context as Response).status) ? 'ilegible' : 'sin_conexion',
+  );
+
 export async function leer<T extends keyof Lecturas>(
   tipo: T,
-  entrada: { imagen?: Blob; audio?: Blob; texto?: string; producto?: string },
+  entrada: { imagen?: Blob; audio?: Blob; producto?: string },
 ): Promise<Lecturas[T]> {
   const { data, error } = await db.functions.invoke('leer', {
     body: {
@@ -95,9 +113,15 @@ export async function leer<T extends keyof Lecturas>(
       audio: entrada.audio && (await base64(entrada.audio)),
     },
   });
-  if (error) {
-    const ilegible = error instanceof FunctionsHttpError && [400, 413, 502].includes((error.context as Response).status);
-    throw new ErrorLectura(ilegible ? 'ilegible' : 'sin_conexion');
-  }
+  if (error) throw fallo(error);
   return data as Lecturas[T];
+}
+
+export async function preguntarAlba(pregunta: string, antes: Turno[]): Promise<Turno> {
+  const { data, error } = await db.functions.invoke('alba', {
+    body: { pregunta, antes: antes.filter((t) => !t.fallo).map(({ role, text }) => ({ role, text })) },
+  });
+  if (error) throw fallo(error);
+  const r = data as { texto: string; fichas: Turno['fichas'] };
+  return { role: 'ai', text: r.texto, fichas: r.fichas };
 }

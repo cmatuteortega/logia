@@ -1,8 +1,9 @@
 # Logia · Recepción y reclamaciones
 
 Android-first app for small supermarket chains. The store photographs the delivery note,
-counts a few lines blind and closes the delivery. An agent turns what was missing or damaged
-into a claim, the office approves it, and it stays open until the credit note shows up.
+accepts the lines and closes the delivery; the agent asks for a count or a photo on a few of
+them and says why. Once somebody confirms what was missing or damaged, the office sends the
+claim the agent has written, and it stays open until the credit note shows up.
 
 React 18 + Vite + TypeScript, wrapped with Capacitor. Everything behind the app runs on
 Supabase. Vercel only hosts the marketing landing.
@@ -11,10 +12,14 @@ Supabase. Vercel only hosts the marketing landing.
 
 | Piece | Where |
 |---|---|
-| Real app: store and office | `src/real/` |
-| Demo: the original prototype, always with sample data | `src/App.tsx`, `src/screens/`, `src/data/` |
+| Screens, the same for everyone | `src/Dock.tsx`, `src/screens/`, `src/components/` |
+| What the screens need from outside, and what they derive from it | `src/datos/` |
+| Real data: phone, upload queue and server | `src/real/` |
+| Demo: the same screens over sample data, in memory | `src/demo/` |
 | Tables, permissions, amounts and history | `supabase/migrations/` |
 | Reading notes, labels and voice | `supabase/functions/leer` |
+| Alba: answers with the store's own data | `supabase/functions/alba` |
+| Signing in with an employee badge | `supabase/functions/tarjeta` |
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
 | Landing and its form | `landing/`, `api/leads.ts` (Vercel) |
@@ -24,8 +29,12 @@ Supabase. Vercel only hosts the marketing landing.
 - **Nothing is invented.** If a note cannot be read the app says so and keeps the photo.
 - **The database decides.** Tables are read-only for the app; writes go through functions
   that check who is asking. A closed delivery cannot be edited, and `hechos` only grows.
+- **A person confirms.** A claim cannot be sent while one of its differences is unreviewed.
 - **The agent proposes.** It never sends, never confirms quantities and never writes a figure:
   amounts come from the database and the text around them is discarded if it contains any.
+- **Alba only looks things up.** Its questions run with the permissions of whoever asks, and
+  an answer with a figure that is not in the data is not shown.
+- **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.
 
@@ -68,7 +77,9 @@ Then, once per project:
 1. Create the two Vault secrets described in `supabase/migrations/*_ronda_agente.sql`, so the
    agent runs every ten minutes.
 2. Turn off public sign-ups in Authentication. Accounts are created with
-   `scripts/alta-cliente.mjs`, which adds a chain, its stores and its people.
+   `scripts/alta-cliente.mjs`, which adds a chain, its stores and its people, and writes
+   `tarjetas.html` with the QR badges to print. A badge opens a session by itself: treat it
+   as a password. Only store staff get one.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as repository variables in GitHub
    Actions. Both are public values; the service role key must never leave the server.
 
@@ -83,11 +94,10 @@ that nothing is waiting to be uploaded before you do.
 `npm run dev:landing`. Its form saves to a `leads` table (`landing/leads.sql`) through
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, set in Vercel.
 
-## Demo: deviations from the prototype
+## Demo
 
-- **The mic never auto-sends.** In the prototype, releasing the mic fired the message on
-  the same tap. Here dictation fills the box and swaps the button to the send arrow;
-  sending is a separate tap, matching what was asked for in the design chat.
-- **The left-hand spec column is not implemented** — it was reviewer commentary on the
-  prototype canvas, not part of the product.
-- **The demo never calls the AI**, so its analyzing overlay is only a short pause.
+"Ver la demostración" on the first screen, or the only option in a build without a server. It
+keeps the rules of the real app, never calls the server or the AI, and starts over when closed.
+
+The mic never sends by itself, in the demo or in the app: it fills the box, and sending is a
+separate tap.

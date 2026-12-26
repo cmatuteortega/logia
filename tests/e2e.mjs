@@ -1,133 +1,172 @@
-// The whole path on the local stack: photo without coverage → blind count → closed with the
-// server down → app reloaded → claim drafted → sent → credit note seen.
+// The whole path on the local stack, with the real screens: badge → photo without coverage →
+// what the agent asks for → closed with the server down → difference confirmed → claim sent.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { admin, cliente } from './local.mjs';
-import { falso, peticiones } from './gemini-falso.mjs';
-
-const { chromium } = createRequire(import.meta.url)('playwright');
-const APP = process.env.APP ?? 'http://localhost:4173';
-const CAPTURAS = process.env.CAPTURAS;
+import { EAN, falso, peticiones } from './gemini-falso.mjs';
+import { abrir, hasta, nav, navegador, paso, recorrido } from './navegador.mjs';
+import { video } from './video-falso.mjs';
 
 const gemini = falso().listen(9099, '0.0.0.0');
+const tmp = await mkdtemp(join(tmpdir(), 'logia-'));
 const c = await cliente('e2e');
-const nav = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-const errores = [];
+const deCentro = async (tabla, sel = '*') => (await admin.from(tabla).select(sel).eq('tienda_id', c.centro)).data;
 
-async function abrir(persona, viewport = { width: 412, height: 860 }) {
-  const ctx = await nav.newContext({ viewport, permissions: ['camera', 'microphone'], deviceScaleFactor: 2 });
-  // The functions run straight on Deno (see tests/correr.sh), outside the stack's container.
-  for (const [fn, puerto] of [['leer', 9001], ['agente', 9002]])
-    await ctx.route(`**/functions/v1/${fn}`, (r) => r.continue({ url: `http://127.0.0.1:${puerto}/` }));
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(12_000);
-  page.on('pageerror', (e) => errores.push(e.message));
-  await page.goto(APP);
-  await page.getByLabel('Correo').fill(persona.email);
-  await page.getByLabel('Contraseña').fill(persona.password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
-  const corte = (r) => r.abort('internetdisconnected');
-  return {
-    page,
-    cortar: () => ctx.route('**://127.0.0.1:54321/**', corte),
-    volver: () => ctx.unroute('**://127.0.0.1:54321/**', corte),
-    foto: async () => {
-      await page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
-      await page.getByRole('button', { name: 'Hacer foto' }).click();
-    },
-    ver: (t) => page.getByText(t).first().waitFor(),
-    boton: (name) => page.getByRole('button', { name }).click(),
-    captura: (n) => CAPTURAS && page.screenshot({ path: `${CAPTURAS}/${n}.png` }),
-  };
+// Two weeks of history: this supplier comes on this weekday and last time two boxes were missing.
+const PREVIAS = [];
+for (const [dias, contado] of [[14, 10], [7, 8]]) {
+  const id = crypto.randomUUID();
+  const at = new Date(Date.now() - dias * 86_400_000).toISOString();
+  const linea = { id: crypto.randomUUID(), nombre: 'Aguacate Hass', esperado: 10, contado, danado: 0, modo: 'manual', confianza: 1 };
+  const { error } = await c.marta.rpc('guardar_entrega', { p: { id, rev: 1, estado: 'cerrada', proveedor: 'Huertas del Tajo', numero: `HT-${dias}`, iniciada_at: at, cerrada_at: at, lineas: [linea] } });
+  assert.equal(error, null);
+  if (contado < 10) assert.equal((await c.marta.rpc('revisar_linea', { linea: linea.id, resultado: 'reclamada' })).error, null);
+  PREVIAS.push(id);
 }
-const paso = (t) => console.log('✔', t);
 
-try {
-  const t = await abrir(c.personas[0]);
-  await t.ver('todo guardado');
-  await t.captura('1-hoy');
+await recorrido(async () => {
+  // ---- Badge ---------------------------------------------------------------
+  const codigo = c.accesos.find((a) => a.nombre === 'Marta').tarjeta;
+  const q = await abrir({ en: await navegador(await video(nav, 'qr', codigo, join(tmp, 'qr.mjpeg'))) });
+  await q.ver('Hoy en el muelle');
+  await q.ver('Centro');
+  assert.equal(c.accesos.find((a) => a.nombre === 'Ana').tarjeta, undefined, 'the office has no badge');
+  paso('entrar con el QR de la tarjeta');
+
+  // ---- Reception -----------------------------------------------------------
+  const t = await abrir({ persona: c.personas[0] });
+  await t.ver('Todavía no ha entrado nada hoy');
+  await t.boton('Ver todas');
+  await t.boton(/^Esperadas/);
+  await t.ver('Huertas del Tajo');
+  await t.captura('02-esperadas');
+  await t.atras();
 
   await t.cortar();
-  await t.boton(/^Recibir/);
+  await t.boton(/^Recepcionar/);
   await t.foto();
   await t.ver('La foto ya está guardada');
   assert.equal(await t.page.getByText('Aguacate').count(), 0, 'nothing invented while it cannot be read');
   await t.volver();
-  await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await t.ver('Huertas del Tajo');
-  await t.ver('Cuenta estas 3');
+  await t.ver('Alba te pide');
   paso('foto sin cobertura, leída al volver la conexión');
 
-  const lista = await t.page.locator('body').innerText();
-  assert.ok(!/\b(10|7|17) cajas/.test(lista), 'expected figures of the blind lines are hidden');
+  await t.ver('La última vez faltaron 2');
+  await t.ver('Es fresco y el albarán no trae la fecha');
+  await t.ver('No se lee bien en el albarán');
+  const lista = await t.texto();
+  assert.ok(!/\b(10|17) cajas/.test(lista), 'expected figures of what has to be counted are hidden');
   assert.ok(/41 cajas/.test(lista));
-  await t.captura('2-recibir');
+  await t.captura('03-lineas');
+  await t.boton('Aceptar Berenjena');
+  await t.ver('1 de 6 líneas');
+  await t.boton('Aceptar las 2');
+  await t.ver('3 de 6 líneas');
+  paso('aceptar una línea o todas las normales; el agente pide tres y dice por qué');
 
-  await t.boton('Contar la siguiente');
-  await t.ver('Aguacate Hass');
-  assert.ok(!(await t.page.locator('body').innerText()).includes('10'), 'nor inside the form');
-  await t.captura('3-ciegas');
+  await t.page.getByText('Aguacate Hass').click();
+  await t.ver('Tras contar');
+  assert.ok(!/\b10\b/.test(await t.texto()), 'nor inside the form');
+  await t.captura('04-contar');
   await t.boton('Decirlo');
   await t.page.waitForTimeout(700);
   await t.boton('Terminar');
-  await t.page.waitForFunction(() => document.querySelector('[aria-label="Cajas que han llegado"]').value === '8');
+  await t.page.waitForFunction(() => document.querySelector('[aria-label="Cajas"]').value === '8');
   const audio = peticiones.at(-1);
   assert.equal(audio.mime, 'audio/wav');
   assert.ok(audio.bytes > 5000, 'the recording has sound in it');
   await t.boton('Comprobar');
-  await t.ver('Faltan 2 · 2 mal');
-  await t.page.getByText(/Se reclamarán 48,00/).waitFor();
-  await t.boton('Hacer foto de la incidencia');
+  await t.ver(/Faltan 2 cajas frente al albarán · 2 cajas con rotura/);
+  await t.ver(/Son 48,00/);
+  await t.boton('Fotografiar el producto');
   await t.foto();
-  await t.boton('Leer etiqueta');
+  await t.page.getByAltText('Foto del producto').waitFor();
+  assert.equal(await t.page.getByLabel('Cajas', { exact: true }).inputValue(), '8', 'the camera does not lose the count');
+  await t.captura('05-incidencia');
+  await t.boton('Guardar con incidencia');
+
+  await t.page.getByText('Mango Kent').click();
+  await t.boton('Hacer foto', { exact: true });
   await t.foto();
-  await t.page.waitForFunction(() => document.querySelector('input[type=date]').value !== '');
-  await t.captura('4-incidencia');
-  await t.boton('Guardar incidencia');
-  for (const n of ['7', '17']) {
-    await t.boton('Contar la siguiente');
-    await t.page.getByLabel('Cajas que han llegado', { exact: true }).fill(n);
-    await t.boton('Comprobar');
-  }
-  paso('recuento a ciegas por voz y a mano, con foto y caducidad');
+  await t.ver('Leído de la etiqueta');
+  assert.notEqual(await t.page.getByLabel('Caducidad').inputValue(), '');
+  await t.captura('06-caducidad');
+  await t.boton('Guardar línea');
+  await t.page.getByText('Pimiento rojo').click();
+  await t.page.getByLabel('Cajas', { exact: true }).fill('17');
+  await t.boton('Comprobar');
+  await t.ver('6 de 6 líneas');
+  await t.captura('07-lista-hecha');
+  paso('recuento a ciegas por voz y a mano, foto de una línea y caducidad de la etiqueta');
 
   await t.cortar();
-  await t.boton('El resto está correcto');
-  await t.boton('Cerrar con 1 incidencia');
-  await t.ver('Entrega cerrada');
+  await t.boton('Cerrar recepción');
+  await t.ver('Recepción cerrada');
   await t.page.reload();
   await t.ver('Huertas del Tajo');
-  await t.ver('1 incidencia');
-  assert.equal((await admin.from('entregas').select('id').eq('tienda_id', c.centro).eq('estado', 'cerrada')).data.length, 0);
+  await t.ver('Discrepancia');
+  const cerradas = async () => (await deCentro('entregas', 'id, estado')).filter((e) => e.estado === 'cerrada' && !PREVIAS.includes(e.id));
+  assert.equal((await cerradas()).length, 0);
   await t.volver();
-  await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await t.ver('todo guardado');
-  await t.page.waitForTimeout(500);
-  paso('cerrada sin servidor, app recargada y enviada después');
+  await hasta(async () => (await cerradas()).length === 1, 'la recepción');
+  await t.captura('01-inicio');
+  const [{ id: entrega }] = await cerradas();
+  const { data: e } = await admin.from('entregas').select('*, lineas(*), fotos(*)').eq('id', entrega).single();
+  assert.equal(e.palets, 2);
+  assert.equal(e.fotos.length, 3);
+  assert.deepEqual(e.lineas.sort((a, b) => a.orden - b.orden).map((l) => l.modo), ['ciegas', 'manual', 'ciegas', 'bloque', 'bloque', 'bloque']);
+  for (const f of e.fotos) assert.equal((await admin.storage.from('fotos').download(f.ruta)).error, null);
+  paso('cerrada sin servidor, app recargada y enviada después una sola vez');
 
-  const { data: es } = await admin.from('entregas').select('*, lineas(*), fotos(*), casos(*)').eq('tienda_id', c.centro);
-  assert.equal(es.length, 1);
-  assert.equal(es[0].estado, 'cerrada');
-  assert.equal(es[0].fotos.length, 3);
-  assert.deepEqual(es[0].lineas.sort((a, b) => a.orden - b.orden).map((l) => l.modo), ['ciegas', 'ciegas', 'ciegas', 'bloque', 'bloque']);
-  for (const f of es[0].fotos) assert.equal((await admin.storage.from('fotos').download(f.ruta)).error, null);
-  paso('entrega, líneas y fotos en el servidor, una sola vez');
+  // ---- Alba ----------------------------------------------------------------
+  const mic = t.page.getByRole('button', { name: 'Dictar, mantén pulsado' });
+  await mic.dispatchEvent('pointerdown');
+  await t.page.getByPlaceholder('Te escucho…').waitFor();
+  await t.page.waitForTimeout(600);
+  await mic.dispatchEvent('pointerup');
+  await t.page.waitForFunction(() => document.querySelector('[aria-label="Pregunta al asistente"]').value.includes('revisar'));
+  await t.boton('Enviar');
+  await t.ver(/Diferencias sin revisar: 1\. Aguacate Hass: llegaron 8 de 10/);
+  await t.captura('08-alba');
+  await t.boton(/Huertas del Tajo · HT-88213/);
+  await t.ver('Por revisar');
+  await t.captura('09-recepcion');
+  paso('Alba contesta con los datos de la tienda y lleva a la ficha');
 
-  const o = await abrir(c.personas[2], { width: 1100, height: 860 });
-  await o.ver('Por aprobar');
-  await o.captura('5-casos');
-  await o.page.getByText('Huertas del Tajo').click();
+  // ---- Claim ---------------------------------------------------------------
+  const o = await abrir({ persona: c.personas[2], viewport: { width: 1200, height: 860 } });
+  assert.equal(await o.page.getByRole('button', { name: /^Recepcionar/ }).count(), 0, 'the office does not receive');
+  const reclamacion = async () => {
+    await o.boton(/^Revisar/);
+    await o.boton(/^Reclamaciones/);
+    await o.page.getByText('Centro · HT-88213').click();
+  };
+  await reclamacion();
+  await o.ver('Falta confirmar una diferencia');
+  assert.ok(await o.page.getByRole('button', { name: 'Aprobar y abrir correo' }).isDisabled());
+  await o.captura('10-sin-confirmar');
+
+  await t.boton('Revisar', { exact: true });
+  await t.ver('¿Qué ha pasado?');
+  await t.captura('11-diferencia');
+  await t.boton('Guardar revisión');
+  await t.ver('se reclama al proveedor');
+  await hasta(async () => (await admin.from('lineas').select('revision').eq('entrega_id', entrega).eq('nombre', 'Aguacate Hass').single()).data.revision === 'reclamada', 'la revisión');
+  await hasta(async () => (await admin.from('casos').select('estado').eq('entrega_id', entrega).single()).data.estado === 'por_aprobar', 'el borrador');
+  await o.page.reload();
+  await reclamacion();
+  await o.page.getByLabel('Mensaje').waitFor();
   const cuerpo = await o.page.getByLabel('Mensaje').inputValue();
   assert.match(cuerpo, /llegó con faltas y con producto dañado/);
   assert.match(cuerpo, /Aguacate Hass: faltan 2 de 10 y 2 dañadas \(48,00\s€\)/);
   await o.page.getByLabel('Correo del proveedor').fill('proveedor@example.com');
-  await o.page.waitForTimeout(600);
-  await o.captura('6-caso');
+  await o.captura('12-reclamacion');
   await o.boton('Aprobar y abrir correo');
   await o.boton('Ya la he enviado');
   await o.ver('Reclamación enviada');
-  const enviado = await o.page.getByLabel('Mensaje enviado').inputValue();
-  const enlaces = enviado.match(/https?:\S+token=\S+/g);
+  const enlaces = (await o.page.getByLabel('Mensaje').inputValue()).match(/https?:\S+token=\S+/g);
   assert.equal(enlaces.length, 2, 'the note and the damage, not the label');
   assert.equal((await fetch(enlaces[0])).status, 200, 'the supplier can open the photo');
   await o.boton('Lo prometen');
@@ -135,36 +174,87 @@ try {
   await o.page.getByLabel('Factura donde aparece el abono').fill('F-2026/118');
   await o.boton('Abono visto');
   await o.ver('Abonado en F-2026/118');
-  paso('la oficina aprueba, envía, espera y cierra con el abono');
+  paso('no se reclama hasta confirmar la diferencia; la oficina envía, espera y cobra');
 
-  await t.boton(/^Apuntar/);
+  // ---- Breakages -----------------------------------------------------------
+  await t.page.reload();
+  await t.cortar();
+  await t.boton(/^Roturar/);
+  await t.boton(/^Producto en balda/);
+  await t.boton('Manual');
+  await t.volver();
   await t.boton('Contarlo');
   await t.page.waitForTimeout(600);
   await t.boton('Terminar');
-  await t.ver('Comprueba que está bien');
-  await t.captura('7-apuntar');
-  await t.boton('Confirmar');
-  await t.ver('Apuntado');
-  await t.page.reload();
-  await t.ver('Caduca mañana');
-  await t.captura('8-hoy-tarea');
-  await t.page.getByText('Caduca mañana').click();
-  await t.page.getByLabel('¿Cuántos quedan?', { exact: true }).fill('12');
-  await t.boton('Guardar');
-  await t.ver('Tarea hecha');
-  await t.ver('todo guardado');
-  const { data: ap } = await admin.from('apuntes').select('producto, cantidad').eq('tienda_id', c.centro);
-  assert.deepEqual(ap, [{ producto: 'Yogur natural', cantidad: 4 }]);
-  await t.page.waitForTimeout(500);
-  const { data: ta } = await admin.from('tareas').select('quedan, accion').eq('tienda_id', c.centro);
-  assert.deepEqual(ta, [{ quedan: 12, accion: 'rebajar' }]);
-  paso('merma contada por voz y tarea de caducidad respondida');
+  await t.page.waitForFunction(() => document.querySelector('[aria-label="Cajas roturadas"]').value === '4');
+  assert.equal(await t.page.getByLabel('Producto', { exact: true }).inputValue(), 'Yogur natural');
+  await t.ver('Merma');
+  await t.boton('Fotografiar la rotura');
+  await t.foto();
+  await t.page.getByAltText('Foto de la rotura').waitFor();
+  await t.captura('13-rotura');
+  await t.boton('Registrar rotura', { exact: true });
+  await t.ver('Rotura registrada');
 
-  assert.deepEqual(errores, []);
-} catch (e) {
-  for (const [i, ctx] of nav.contexts().entries()) for (const p of ctx.pages()) await p.screenshot({ path: `${CAPTURAS ?? '.'}/fallo-${i}.png` });
-  throw e;
-} finally {
-  await nav.close();
+  await t.boton(/^Roturar/);
+  await t.boton(/^Del conductor/);
+  await t.foto();
+  await t.ver('Todo el albarán');
+  await t.ver('Imputa: transportista');
+  await t.boton('Producto', { exact: true });
+  await t.boton('Calabacín');
+  await t.boton('Registrar rotura', { exact: true });
+  await t.ver('Rotura registrada');
+  await hasta(async () => (await deCentro('roturas')).length === 2, 'las roturas');
+  const rs = await deCentro('roturas', 'nombre, motivo, cajas, origen, estado, entrega_id, producto_id, fotos(ruta)');
+  const merma = rs.find((r) => r.origen === 'balda');
+  assert.deepEqual([merma.nombre, merma.motivo, merma.cajas, merma.fotos.length], ['Yogur natural', 'Merma', 4, 1]);
+  const conductor = rs.find((r) => r.origen === 'conductor');
+  assert.equal(conductor.entrega_id, entrega);
+  assert.ok(conductor.producto_id);
+  await o.page.reload();
+  await o.boton(/^Roturas/);
+  await o.page.getByText('Yogur natural').click();
+  await o.captura('14-aprobar-rotura');
+  await o.boton('Aprobar', { exact: true });
+  await hasta(async () => (await deCentro('roturas')).some((r) => r.estado === 'aprobada'), 'la aprobación');
+  paso('rotura contada por voz con foto, rotura del conductor por su albarán y aprobación');
+
+  // ---- Expiry task ---------------------------------------------------------
+  await t.page.reload();
+  await t.boton(/^Notificaciones/);
+  await t.captura('15-notificaciones');
+  await t.page.getByText('¿Cuántas quedan?').first().click();
+  await t.page.getByLabel('¿Cuántas quedan?', { exact: true }).fill('3');
+  await t.captura('16-tarea');
+  await t.boton('Guardar', { exact: true });
+  await hasta(async () => (await deCentro('tareas', 'quedan, accion')).some((x) => x.quedan === 3 && x.accion === 'rebajar'), 'la tarea');
+  paso('aviso de caducidad respondido');
+
+  // ---- Product sheets ------------------------------------------------------
+  await t.boton('Buscar o escanear un producto');
+  await t.page.getByLabel('Buscar', { exact: true }).fill('mango');
+  await t.page.getByText('Mango Kent').click();
+  await t.ver('3 cajas · hoy');
+  await t.captura('17-producto');
+  await t.boton('Contar', { exact: true });
+  await t.page.getByLabel('Cajas', { exact: true }).fill('2');
+  await t.boton('Guardar recuento');
+  await t.ver('2 cajas · hoy');
+  await hasta(async () => (await deCentro('recuentos')).length === 1, 'el recuento');
+
+  const barras = await abrir({ persona: c.personas[0], en: await navegador(await video(nav, 'ean', EAN, join(tmp, 'ean.mjpeg'))) });
+  await barras.ver('Huertas del Tajo');
+  const antes = peticiones.length;
+  await barras.boton('Buscar o escanear un producto');
+  await barras.page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
+  await barras.captura('18-buscar');
+  await barras.boton('Leer código de barras');
+  await barras.ver('Mango Kent');
+  await barras.ver('Última cantidad vista');
+  assert.equal(peticiones.length, antes, 'the barcode is read on the phone');
+  paso('ficha de producto, recuento y código de barras leído en el móvil');
+}).finally(async () => {
   gemini.close();
-}
+  await rm(tmp, { recursive: true, force: true });
+});

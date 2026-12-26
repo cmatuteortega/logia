@@ -1,6 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
-import type { Tono } from '../data/fixtures';
-import { IconChevronRight } from './icons';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useFuente } from '../datos/fuente';
+import type { FotoRef, Tono } from '../datos/tipos';
+import { useGrabacion } from '../hooks/useGrabacion';
+import { IconCheck, IconChevronDown, IconChevronRight, IconFoto, IconMic } from './icons';
 
 // Shared pieces of the dock screens. One corner radius, one button height and one
 // row layout, so a change here reaches every screen.
@@ -233,6 +235,7 @@ export function ListRow({
   onClick,
   last,
   chevron = true,
+  action,
 }: {
   lead?: ReactNode;
   title: string;
@@ -242,6 +245,8 @@ export function ListRow({
   last?: boolean;
   /** Off when `right` already says what a tap does. */
   chevron?: boolean;
+  /** A second button at the end of the row, next to the one that opens it. */
+  action?: ReactNode;
 }) {
   const style: CSSProperties = {
     width: '100%',
@@ -265,12 +270,12 @@ export function ListRow({
     </>
   );
   if (!onClick) return <div style={style}>{body}</div>;
-  return (
+  const fila = (
     <button
       type="button"
       onClick={onClick}
       className="press-ghost"
-      style={{ ...RESET, ...style, borderBottom: style.borderBottom, padding: style.padding }}
+      style={{ ...RESET, ...style, ...(action ? { borderBottom: 0, flexShrink: 1, minWidth: 0 } : { borderBottom: style.borderBottom }), padding: style.padding }}
     >
       {body}
       {chevron && (
@@ -279,6 +284,13 @@ export function ListRow({
         </span>
       )}
     </button>
+  );
+  if (!action) return fila;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: style.borderBottom, flexShrink: 0 }}>
+      {fila}
+      {action}
+    </div>
   );
 }
 
@@ -300,9 +312,11 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; count?: number; icon: ReactNode }[];
+  options: { value: T; label: string; count?: number; icon?: ReactNode }[];
   onChange: (v: T) => void;
 }) {
+  // Three words do not fit next to their icons on a phone.
+  const apilado = options.length > 2;
   return (
     <div
       role="group"
@@ -320,8 +334,8 @@ export function Segmented<T extends string>({
             style={{
               ...RESET,
               flex: '1 1 0',
-              height: 44,
-              padding: '0 10px',
+              height: apilado ? 54 : 44,
+              padding: apilado ? '0 2px' : '0 10px',
               borderRadius: 9,
               border: `1px solid ${on ? 'var(--border)' : 'transparent'}`,
               background: on ? 'var(--card)' : 'transparent',
@@ -329,14 +343,20 @@ export function Segmented<T extends string>({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 8,
-              font: '600 14px/1 var(--font-sans)',
+              flexDirection: apilado ? 'column' : 'row',
+              gap: apilado ? 5 : 8,
+              font: `600 ${apilado ? 13 : 14}px/1 var(--font-sans)`,
               whiteSpace: 'nowrap',
             }}
           >
-            {o.icon}
+            {!apilado && o.icon}
             {o.label}
-            {o.count !== undefined && <span style={{ font: '500 13px/1 var(--font-mono)' }}>{o.count}</span>}
+            {((apilado && o.icon) || o.count !== undefined) && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, order: apilado ? -1 : 0 }}>
+                {apilado && o.icon}
+                {o.count !== undefined && <span style={{ font: '500 13px/1 var(--font-mono)' }}>{o.count}</span>}
+              </span>
+            )}
           </button>
         );
       })}
@@ -389,8 +409,28 @@ export function Footer({ children }: { children: ReactNode }) {
   );
 }
 
-/** Square photo slot shared by the line and breakage forms. */
-export function Foto({ src, alt, size = 64 }: { src: string | null; alt: string; size?: number }) {
+/** Square photo slot. The photo comes from the phone or, once it is no longer there, from the server. */
+export function Foto({ foto, alt, size = 64 }: { foto: FotoRef | null | undefined; alt: string; size?: number }) {
+  const { verFoto, demo } = useFuente();
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    let url: string | null = null;
+    // The demo keeps its photos only behind these addresses.
+    const soltar = () => url?.startsWith('blob:') && !demo && URL.revokeObjectURL(url);
+    setSrc(null);
+    if (foto)
+      verFoto(foto).then((s) => {
+        url = s;
+        if (vivo) setSrc(s);
+        else soltar();
+      }, () => {});
+    return () => {
+      vivo = false;
+      soltar();
+    };
+    // The photo behind an id never changes.
+  }, [foto?.id]);
   return (
     <div
       style={{
@@ -448,3 +488,199 @@ export function Cifras({ items }: { items: { label: string; value: string; alert
 export const Marca = ({ color = 'var(--foreground)', children }: { color?: string; children: ReactNode }) => (
   <span style={{ width: 28, flexShrink: 0, display: 'flex', justifyContent: 'center', color }}>{children}</span>
 );
+
+/** Dashed square that asks for a photo. */
+export function PedirFoto({ onClick, label, size = 78 }: { onClick: () => void; label: string; size?: number }) {
+  return (
+    <IconButton
+      onClick={onClick}
+      label={label}
+      color="var(--muted-foreground)"
+      style={{ width: size, height: size, border: '1px dashed var(--muted-foreground)' }}
+    >
+      <IconFoto size={22} />
+    </IconButton>
+  );
+}
+
+const CAMPO: CSSProperties = {
+  height: 56,
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '0 16px',
+  borderRadius: RADIUS,
+  border: '1px solid var(--border)',
+  background: 'var(--card)',
+  font: '400 16px/1.2 var(--font-sans)',
+  color: 'var(--foreground)',
+};
+const ETIQUETA: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 7, font: '600 14px/1.2 var(--font-sans)', color: 'var(--foreground)' };
+
+export function Campo({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  inputMode,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  type?: string;
+  inputMode?: 'decimal' | 'email';
+}) {
+  return (
+    <label style={ETIQUETA}>
+      {label}
+      <input type={type} inputMode={inputMode} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="off" style={CAMPO} />
+    </label>
+  );
+}
+
+export function CampoLargo({ label, value, onChange }: { label: string; value: string; onChange?: (v: string) => void }) {
+  return (
+    <label style={ETIQUETA}>
+      {label}
+      <textarea
+        value={value}
+        readOnly={!onChange}
+        onChange={(e) => onChange?.(e.target.value)}
+        rows={Math.min(18, value.split('\n').length + 3)}
+        style={{ ...CAMPO, height: 'auto', padding: 14, resize: 'vertical', font: '400 15px/1.45 var(--font-sans)' }}
+      />
+    </label>
+  );
+}
+
+/** Message inside a screen, with an optional button for what it asks. */
+export function Aviso({ tono = 'neutro', titulo, accion, children }: { tono?: 'neutro' | 'alerta'; titulo: string; accion?: ReactNode; children?: ReactNode }) {
+  const alerta = tono === 'alerta';
+  return (
+    <div
+      role={alerta ? 'alert' : 'status'}
+      style={{
+        padding: '12px 12px 12px 16px',
+        borderRadius: RADIUS,
+        background: alerta ? 'var(--destructive-soft)' : 'var(--muted)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        flexShrink: 0,
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ font: '600 15px/1.25 var(--font-sans)', color: alerta ? 'var(--destructive)' : 'var(--foreground)' }}>{titulo}</div>
+        {children && <div style={{ font: '400 13px/1.4 var(--font-sans)', color: 'var(--foreground)' }}>{children}</div>}
+      </div>
+      {accion}
+    </div>
+  );
+}
+
+/** Where a list would be when there is nothing in it. */
+export const Vacio = ({ children }: { children: ReactNode }) => (
+  <div style={{ padding: '14px 0', font: '400 15px/1.4 var(--font-sans)', color: 'var(--muted-foreground)' }}>{children}</div>
+);
+
+/** Records a short message: tap to talk, tap to finish. */
+export function BotonVoz({ onAudio, onFallo, ocupado, style, children }: { onAudio: (b: Blob) => void; onFallo: () => void; ocupado: boolean; style?: CSSProperties; children: ReactNode }) {
+  const { grabando, alternar } = useGrabacion(onAudio, onFallo);
+  return (
+    <Button onClick={alternar} disabled={ocupado} variant={grabando ? 'danger' : 'secondary'} icon={<IconMic size={20} />} style={{ height: 44, padding: '0 14px', fontSize: 14, ...style }}>
+      {grabando ? 'Terminar' : ocupado ? 'Escuchando…' : children}
+    </Button>
+  );
+}
+
+/** Picks one of a few, showing the one chosen. */
+export function Desplegable<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T | null;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ position: 'relative' }}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        style={{
+          ...RESET,
+          width: '100%',
+          height: 56,
+          padding: '0 16px',
+          borderRadius: RADIUS,
+          border: '1px solid var(--border)',
+          background: 'var(--card)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          font: '600 15px var(--font-sans)',
+          color: value === null ? 'var(--muted-foreground)' : 'var(--foreground)',
+        }}
+      >
+        {options.find((o) => o.value === value)?.label ?? 'Elegir'}
+        <div style={{ color: 'var(--muted-foreground)', flexShrink: 0, display: 'flex' }}>
+          <IconChevronDown size={20} />
+        </div>
+      </button>
+      {open && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 60,
+            left: 0,
+            right: 0,
+            zIndex: 20,
+            maxHeight: 320,
+            overflowY: 'auto',
+            borderRadius: RADIUS,
+            border: '1px solid var(--border)',
+            background: 'var(--popover)',
+            boxShadow: '0 18px 40px oklch(0 0 0 / .18)',
+          }}
+        >
+          {options.map((o) => {
+            const sel = o.value === value;
+            return (
+              <button
+                type="button"
+                key={o.value}
+                onClick={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                className="press-ghost"
+                style={{
+                  ...RESET,
+                  width: '100%',
+                  minHeight: 52,
+                  padding: '6px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  font: `${sel ? 600 : 500} 15px var(--font-sans)`,
+                  color: 'var(--popover-foreground)',
+                  background: sel ? 'var(--accent)' : 'transparent',
+                }}
+              >
+                {o.label}
+                {sel && <IconCheck size={20} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -3,31 +3,34 @@ import Header from '../components/Header';
 import { StepperRow } from '../components/Stepper';
 import { IconProducto } from '../components/icons';
 import { Body, Button, Cifras, Footer, ListRow, Marca, RADIUS, SectionTitle } from '../components/ui';
-import type { Diferencia as TDiferencia, Producto, Resultado } from '../data/demo';
+import { cantidad } from '../../supabase/functions/_shared/reglas';
+import { signo, type Diferencia as TDiferencia } from '../datos/logica';
+import type { Resultado } from '../datos/tipos';
 
 type Motivo = 'proveedor' | 'rotura' | 'conteo';
 
 type Props = {
   diferencia: TDiferencia;
-  producto: Producto;
   onBack: () => void;
-  onProducto: () => void;
-  onRotura: () => void;
+  onProducto?: () => void;
+  /** Missing for whoever cannot record a breakage in this store. */
+  onRotura?: () => void;
   onSave: (resultado: Resultado, real: number) => void;
 };
 
-export default function Diferencia({ diferencia, producto, onBack, onProducto, onRotura, onSave }: Props) {
-  const { recepcion, linea } = diferencia;
+export default function Diferencia({ diferencia, onBack, onProducto, onRotura, onSave }: Props) {
+  const { entrega, linea } = diferencia;
   const [motivo, setMotivo] = useState<Motivo>('proveedor');
-  const [contadas, setContadas] = useState(linea.esperado);
-  const diff = linea.real - linea.esperado;
+  const [contadas, setContadas] = useState<number | null>(linea.esperado);
+  const contado = linea.contado!;
+  const diff = contado - linea.esperado;
   const faltan = diff < 0;
 
   const opciones: { id: Motivo; titulo: string; desc: string }[] = [
     faltan
       ? { id: 'proveedor', titulo: 'Faltan de verdad', desc: 'Se reclama al proveedor' }
-      : { id: 'proveedor', titulo: 'Sobran de verdad', desc: 'Se avisa al proveedor' },
-    ...(faltan
+      : { id: 'proveedor', titulo: 'Sobran de verdad', desc: 'Se queda anotado' },
+    ...(faltan && onRotura
       ? [{ id: 'rotura' as const, titulo: 'Llegaron dañadas', desc: 'Se registran como rotura' }]
       : []),
     { id: 'conteo', titulo: 'Estaba mal contado', desc: 'Corrige la cantidad recibida' },
@@ -35,7 +38,7 @@ export default function Diferencia({ diferencia, producto, onBack, onProducto, o
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={onBack} title="Revisar diferencia" sub={`${recepcion.albaran} · ${recepcion.proveedor}`} />
+      <Header onBack={onBack} title="Revisar diferencia" sub={[entrega.numero, entrega.proveedor].filter(Boolean).join(' · ')} />
       <Body>
         <ListRow
           onClick={onProducto}
@@ -44,14 +47,14 @@ export default function Diferencia({ diferencia, producto, onBack, onProducto, o
               <IconProducto />
             </Marca>
           }
-          title={producto.nombre}
-          sub={producto.ean ? `EAN ${producto.ean}` : 'Sin EAN'}
+          title={linea.nombre}
+          sub={linea.ean ? `EAN ${linea.ean}` : 'Sin EAN'}
         />
         <Cifras
           items={[
-            { label: 'Albarán', value: String(linea.esperado) },
-            { label: 'Contadas', value: String(linea.real) },
-            { label: 'Diferencia', value: faltan ? `−${-diff}` : `+${diff}`, alert: true },
+            { label: 'Albarán', value: cantidad(linea.esperado) },
+            { label: 'Contadas', value: cantidad(contado) },
+            { label: 'Diferencia', value: signo(diff), alert: true },
           ]}
         />
         <div role="radiogroup" aria-label="¿Qué ha pasado?" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -90,9 +93,7 @@ export default function Diferencia({ diferencia, producto, onBack, onProducto, o
               label="Cajas"
               hint={`albarán: ${linea.esperado}`}
               value={contadas}
-              onSet={setContadas}
-              onDec={() => setContadas((n) => Math.max(0, n - 1))}
-              onInc={() => setContadas((n) => n + 1)}
+              onChange={setContadas}
               alert={contadas !== linea.esperado}
             />
           )}
@@ -109,8 +110,9 @@ export default function Diferencia({ diferencia, producto, onBack, onProducto, o
         ) : (
           <Button
             onClick={() =>
-              motivo === 'conteo' ? onSave('corregida', contadas) : onSave(faltan ? 'reclamada' : 'aceptada', linea.real)
+              motivo === 'conteo' ? onSave('corregida', contadas!) : onSave(faltan ? 'reclamada' : 'aceptada', contado)
             }
+            disabled={motivo === 'conteo' && contadas === null}
             style={{ flex: 1 }}
           >
             Guardar revisión

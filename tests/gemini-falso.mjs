@@ -5,16 +5,29 @@ const en = (dias) => {
   const [a, m, d] = new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10).split('-');
   return `${d}/${m}/${a}`;
 };
-const linea = (nombre, cajas, importe, confianza = 0.95) => ({ nombre, ean: '', lote: '', caducidad: '', unidad: 'caja', cajas, kilos: null, precio: null, importe, confianza });
+const linea = (nombre, cajas, importe, extra = {}) => ({ nombre, ean: '', lote: '', caducidad: '', unidad: 'caja', cajas, kilos: null, precio: null, importe, fresco: false, confianza: 0.95, ...extra });
+
+export const EAN = '8437001234561';
 
 const RESPUESTAS = [
+  // Alba: repeats a fact it was given, with its identifier.
+  [/PREGUNTA\n/, (t) => {
+    const n = t.match(/DIFERENCIAS SIN REVISAR: (\d+)/)[1];
+    const [, id, resto] = t.match(/DIFERENCIAS SIN REVISAR: \d+\n\[(\w+)\] (.*?), Huertas/) ?? [];
+    return { respuesta: `Diferencias sin revisar: ${n}. ${resto ?? ''}`, fichas: id ? [id] : [] };
+  }],
   [/Extrae el albarán/, () => ({
-    proveedor: 'Huertas del Tajo', numero: 'HT-88213', fecha: '22/12/2026',
-    lineas: [linea('Aguacate Hass', 10, 120), linea('Mango Kent', 7, 90), linea('Pimiento rojo', 17, 80), linea('Calabacín', 41, 60), linea('Berenjena', 9, 20)],
+    proveedor: 'Huertas del Tajo', numero: 'HT-88213', fecha: en(0), palets: 2,
+    lineas: [
+      linea('Aguacate Hass', 10, 120), linea('Mango Kent', 7, 90, { fresco: true }), linea('Pimiento rojo', 17, 80, { confianza: 0.5 }),
+      linea('Calabacín', 41, 60), linea('Berenjena', 9, 20), linea('Lechuga romana', 12, 18),
+    ],
   })],
-  [/Lee la etiqueta/, () => ({ ean: '8437001234565', lote: 'PR-7731', caducidad: en(1) })],
-  [/enseña o cuenta un problema/, () => ({ tipo: 'merma', producto: 'Yogur natural', cantidad: 4, unidad: 'packs', motivo: 'Caducados en la nevera 2' })],
+  [/Lee la etiqueta/, () => ({ nombre: 'Granada Mollar', ean: EAN, lote: 'PR-7731', caducidad: en(1) })],
+  [/enseña o cuenta una rotura/, () => ({ producto: 'Yogur natural', cajas: 4, motivo: 'Merma', observaciones: 'Caducados en la nevera 2' })],
   [/cuántas cajas han llegado/, () => ({ entendido: true, contado: 8, danado: 2 })],
+  [/Lee solo el proveedor/, () => ({ proveedor: 'Huertas del Tajo', numero: 'HT 88213' })],
+  [/Transcribe/, () => ({ texto: '¿Qué me falta por revisar?' })],
   [/primera frase|proveedor/, () => ({ entrada: 'Os escribimos porque la entrega de hoy llegó con faltas y con producto dañado.' })],
 ];
 
@@ -26,7 +39,7 @@ export const falso = () =>
     const partes = JSON.parse(raw).contents[0].parts;
     const texto = partes.map((p) => p.text ?? '').join(' ');
     peticiones.push({ texto, mime: partes.find((p) => p.inlineData)?.inlineData.mimeType, bytes: partes.find((p) => p.inlineData)?.inlineData.data.length });
-    const r = RESPUESTAS.find(([re]) => re.test(texto))?.[1]();
+    const r = RESPUESTAS.find(([re]) => re.test(texto))?.[1](texto);
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(r) }] } }] }));
   });

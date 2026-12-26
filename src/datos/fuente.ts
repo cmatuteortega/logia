@@ -1,0 +1,63 @@
+import { createContext, useContext } from 'react';
+import type { Caso, Datos, Entrega, FotoRef, Operacion, Turno, Usuario } from './tipos';
+
+/** Something the server did not accept. It stays on the phone until a person decides. */
+export type Rechazado = { id: string; titulo: string; motivo: string; /** It can be given up; a delivery cannot. */ olvidable: boolean };
+
+export type EstadoCola = { pendientes: number; errores: number; online: boolean; rechazados: Rechazado[] };
+
+export type Fallo = 'ilegible' | 'sin_conexion';
+export class ErrorLectura extends Error {
+  constructor(readonly fallo: Fallo) {
+    super(fallo);
+  }
+}
+
+export type RoturaLeida = { producto: string; cajas: number | null; motivo: string; observaciones: string };
+export type EtiquetaLeida = { nombre: string; ean: string; lote: string; caducidad: string | null };
+
+/** Everything the screens need from the outside. The real app answers with the phone and the
+ *  server; the demo, with sample data that never leaves it. */
+export type Fuente = {
+  demo: boolean;
+  usuario: Usuario;
+  datos: Datos;
+  cola: EstadoCola;
+
+  /** Starts a delivery. Without a photo, to write the lines by hand. */
+  empezar(foto: Blob | null): Promise<string>;
+  repetirFoto(id: string, foto: Blob): Promise<void>;
+  /** Only for a delivery still open on this phone. */
+  editar(id: string, fn: (e: Entrega) => Partial<Entrega>): Promise<void>;
+
+  /** Keeps the photo on the phone before anything else refers to it. */
+  guardarFoto(foto: Blob, tipo: FotoRef['tipo'], linea_id?: string): Promise<FotoRef>;
+  verFoto(ref: FotoRef): Promise<string | null>;
+
+  leerCodigo(foto: Blob | null): Promise<string>;
+  /** `nombre`: the product it should be, for the demo. */
+  leerEtiqueta(foto: Blob | null, nombre?: string): Promise<EtiquetaLeida>;
+  leerNumero(foto: Blob | null): Promise<{ proveedor: string; numero: string }>;
+  leerConteo(audio: Blob, producto: string): Promise<{ contado: number; danado: number }>;
+  leerRotura(audio: Blob): Promise<RoturaLeida>;
+  /** Null in the demo, which only pretends to listen. */
+  transcribir: ((audio: Blob) => Promise<string>) | null;
+
+  hacer(rpc: Operacion['rpc'], args: Operacion['args']): Promise<void>;
+  /** Claims are office work and need the server: they fail instead of waiting. */
+  moverCaso(c: Caso, a: Caso['estado'], extra?: { texto_asunto?: string; texto_cuerpo?: string; ref_abono?: string }): Promise<void>;
+  guardarCorreo(c: Caso, correo: string): Promise<void>;
+  enlaces(fotos: FotoRef[], dias: number): Promise<string[]>;
+  preguntar(pregunta: string, antes: Turno[]): Promise<Turno>;
+  reintentar(): Promise<void>;
+  olvidar(id: string): Promise<void>;
+};
+
+export const ContextoFuente = createContext<Fuente | null>(null);
+
+export function useFuente(): Fuente {
+  const f = useContext(ContextoFuente);
+  if (!f) throw new Error('useFuente outside its provider');
+  return f;
+}
+

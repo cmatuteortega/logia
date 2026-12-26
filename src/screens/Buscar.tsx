@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import Header from '../components/Header';
 import { IconAlbaran, IconBuscar, IconEtiqueta, IconProducto, IconSinFicha } from '../components/icons';
-import { Body, Button, Estado, ListRow, Marca, RADIUS, SectionTitle } from '../components/ui';
-import { buscarEan, diaTexto, estadoRecepcion, RECIENTES, type Datos } from '../data/demo';
+import { Body, Button, Estado, ListRow, Marca, RADIUS, SectionTitle, Vacio } from '../components/ui';
+import { diaTexto, estadoEntrega } from '../datos/logica';
+import type { Datos } from '../datos/tipos';
 import { useCamera } from '../hooks/useCamera';
 
 type Props = {
@@ -11,9 +12,9 @@ type Props = {
   unir?: string;
   leyendo: boolean;
   onBack: () => void;
-  onLeer: (photo: string | null) => void;
+  onLeer: (photo: Blob | null) => void;
   onProducto: (id: string) => void;
-  onRecepcion: (albaran: string) => void;
+  onRecepcion: (id: string) => void;
   onSinFicha: (ean: string) => void;
 };
 
@@ -36,7 +37,7 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right') => ({
   [`border${v === 'top' ? 'Top' : 'Bottom'}${h === 'left' ? 'Left' : 'Right'}Radius`]: RADIUS,
 });
 
-function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: string | null) => void }) {
+function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: Blob | null) => void }) {
   const cam = useCamera(true);
   return (
     <div
@@ -89,7 +90,7 @@ function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: string |
         <div style={corner('bottom', 'right')} />
       </div>
       <Button
-        onClick={() => onLeer(cam.capture())}
+        onClick={() => void cam.capture().then(onLeer)}
         disabled={leyendo}
         variant="onDark"
         icon={<IconEtiqueta size={22} />}
@@ -106,17 +107,16 @@ export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProduct
   const q = plano(texto.trim());
 
   const productos = q
-    ? datos.productos.filter((p) => plano(p.nombre).includes(q) || [p.ean, ...(p.otrosEan ?? [])].some((e) => e.includes(q)))
+    ? datos.productos.filter((p) => plano(p.nombre).includes(q) || p.eans.some((e) => e.includes(q)))
     : unir
       ? datos.productos
-      : datos.productos.filter((p) => RECIENTES.productos.includes(p.id));
+      : datos.productos.filter((p) => p.visto).sort((a, b) => b.visto!.at.localeCompare(a.visto!.at)).slice(0, 4);
   const recepciones = unir
     ? []
-    : datos.recepciones.filter((r) =>
-        q ? plano(r.albaran).includes(q) || plano(r.proveedor).includes(q) : r.albaran === RECIENTES.albaran,
-      );
-  const reciente = !q && !unir && !buscarEan(datos, RECIENTES.eanSinFicha) ? RECIENTES.eanSinFicha : null;
-  const sinFicha = !unir && EAN.test(q) && !productos.length ? q : reciente;
+    : q
+      ? datos.entregas.filter((e) => plano(e.numero).includes(q) || plano(e.proveedor).includes(q))
+      : datos.entregas.slice(0, 2);
+  const sinFicha = !unir && EAN.test(q) && !productos.length ? q : null;
   const vacio = !productos.length && !recepciones.length && !sinFicha;
 
   return (
@@ -158,7 +158,7 @@ export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProduct
         </label>
 
         <div>
-          <SectionTitle>{q ? 'Resultados' : unir ? 'Productos' : 'Últimas búsquedas'}</SectionTitle>
+          <SectionTitle>{q ? 'Resultados' : unir ? 'Productos' : 'Lo último que ha entrado'}</SectionTitle>
           {productos.map((p) => (
             <ListRow
               key={p.id}
@@ -169,22 +169,22 @@ export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProduct
                 </Marca>
               }
               title={p.nombre}
-              sub={p.ean ? `EAN ${p.ean}` : 'Sin EAN'}
+              sub={p.eans[0] ? `EAN ${p.eans[0]}` : 'Sin EAN'}
             />
           ))}
           {recepciones.map((r) => {
-            const e = estadoRecepcion(r, datos);
+            const e = estadoEntrega(r, datos);
             return (
               <ListRow
-                key={r.albaran}
-                onClick={() => onRecepcion(r.albaran)}
+                key={r.id}
+                onClick={() => onRecepcion(r.id)}
                 lead={
                   <Marca>
                     <IconAlbaran />
                   </Marca>
                 }
-                title={r.albaran}
-                sub={`${r.proveedor} · ${diaTexto(r.dia)}`}
+                title={r.numero || 'Sin número'}
+                sub={`${r.proveedor || 'Proveedor sin nombre'} · ${diaTexto(r.iniciada_at)}`}
                 right={<Estado tono={e.tono}>{e.texto}</Estado>}
               />
             );
@@ -203,9 +203,7 @@ export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProduct
             />
           )}
           {vacio && (
-            <div style={{ padding: '14px 0', font: '400 15px/1.4 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-              No hay nada con «{texto.trim()}».
-            </div>
+            <Vacio>{q ? `No hay nada con «${texto.trim()}».` : 'Todavía no hay ningún producto.'}</Vacio>
           )}
         </div>
       </Body>

@@ -25,7 +25,7 @@ create table tiendas (
 create table perfiles (
   id uuid primary key references auth.users on delete cascade,
   cadena_id uuid not null references cadenas,
-  -- Empty for the office, which sees every store of the chain.
+  -- The office sees every store of the chain. With a store of its own it also receives there.
   tienda_id uuid,
   nombre text not null,
   rol text not null check (rol in ('tienda', 'oficina')),
@@ -41,6 +41,32 @@ create table proveedores (
 );
 create unique index proveedores_nombre on proveedores (cadena_id, lower(nombre));
 
+-- Badges. Only the digest is kept: the code itself exists on the printed card alone.
+create table tarjetas (
+  huella text primary key,
+  perfil_id uuid not null references perfiles on delete cascade,
+  activa boolean not null default true,
+  creada_at timestamptz not null default now()
+);
+
+create table productos (
+  id uuid primary key default gen_random_uuid(),
+  cadena_id uuid not null references cadenas,
+  nombre text not null,
+  formato text not null default '',
+  cambiada_at timestamptz not null default now(),
+  unique (id, cadena_id)
+);
+create index productos_nombre on productos (cadena_id, lower(nombre));
+
+create table producto_eans (
+  cadena_id uuid not null references cadenas,
+  ean text not null check (ean ~ '^[0-9]{8,14}$'),
+  producto_id uuid not null references productos on delete cascade,
+  primary key (cadena_id, ean)
+);
+create index producto_eans_producto on producto_eans (producto_id);
+
 -- ---------------------------------------------------------------------------
 -- What happened
 -- ---------------------------------------------------------------------------
@@ -53,27 +79,34 @@ create table entregas (
   proveedor text not null default '',
   numero text not null default '',
   fecha text not null default '',
-  estado text not null check (estado in ('por_leer', 'en_curso', 'cerrada')),
+  palets integer check (palets >= 0),
+  -- Someone in the store wants the office to look at it.
+  marcada boolean not null default false,
+  estado text not null check (estado in ('por_leer', 'en_curso', 'cerrada', 'descartada')),
   rev integer not null,
   iniciada_at timestamptz not null,
   cerrada_at timestamptz,
   creada_por uuid not null references perfiles,
-  recibida_at timestamptz not null default now(),
+  cambiada_at timestamptz not null default now(),
   foreign key (tienda_id, cadena_id) references tiendas (id, cadena_id)
 );
 create index entregas_tienda on entregas (tienda_id, iniciada_at desc);
 create index entregas_proveedor on entregas (proveedor_id, cerrada_at desc);
+create index entregas_cambiada on entregas (cadena_id, cambiada_at);
 
 create table lineas (
   id uuid primary key,
   entrega_id uuid not null references entregas on delete cascade,
   cadena_id uuid not null references cadenas,
   orden integer not null,
+  producto_id uuid references productos,
   nombre text not null,
   ean text not null default '',
   lote text not null default '',
   caducidad date,
   unidad text not null default '',
+  uds_caja numeric(12, 3) check (uds_caja > 0),
+  fresco boolean not null default false,
   esperado numeric(12, 3) not null check (esperado >= 0),
   kilos numeric(12, 3) check (kilos >= 0),
   precio numeric(12, 4) check (precio >= 0),
@@ -86,34 +119,69 @@ create table lineas (
   modo text check (modo in ('ciegas', 'bloque', 'manual')),
   -- A person changed what the AI had read.
   corregida boolean not null default false,
+  -- What the agent asked for on this line and why: {"tipo", "motivo"}.
+  peticion jsonb,
+  -- What a person decided about a difference. The first count above is never overwritten.
+  revision text check (revision in ('reclamada', 'aceptada', 'corregida', 'rotura')),
+  revisado numeric(12, 3) check (revisado >= 0),
+  danado_revisado numeric(12, 3) check (danado_revisado >= 0),
+  revisada_por uuid references perfiles,
+  revisada_at timestamptz,
   check (contado is null or danado <= contado)
 );
 create index lineas_entrega on lineas (entrega_id, orden);
+create index lineas_producto on lineas (producto_id);
+
+create table roturas (
+  id uuid primary key,
+  cadena_id uuid not null references cadenas,
+  tienda_id uuid not null,
+  origen text not null check (origen in ('balda', 'conductor', 'descarga')),
+  producto_id uuid references productos,
+  entrega_id uuid references entregas,
+  -- No foreign key: the lines of an open delivery are rewritten on every upload.
+  linea_id uuid,
+  nombre text not null,
+  motivo text not null,
+  cajas numeric(12, 3) not null check (cajas > 0),
+  observaciones text not null default '',
+  estado text not null default 'pendiente' check (estado in ('pendiente', 'aprobada', 'rechazada')),
+  creada_por uuid not null references perfiles,
+  ocurrida_at timestamptz not null,
+  decidida_por uuid references perfiles,
+  decidida_at timestamptz,
+  cambiada_at timestamptz not null default now(),
+  foreign key (tienda_id, cadena_id) references tiendas (id, cadena_id)
+);
+create index roturas_cambiada on roturas (cadena_id, cambiada_at);
+
+/* Someone counted a shelf by hand. Not a stock: just the last figure anyone saw. */
+create table recuentos (
+  id uuid primary key,
+  cadena_id uuid not null references cadenas,
+  tienda_id uuid not null,
+  producto_id uuid not null references productos on delete cascade,
+  cajas numeric(12, 3) not null check (cajas >= 0),
+  creado_por uuid not null references perfiles,
+  ocurrido_at timestamptz not null,
+  cambiada_at timestamptz not null default now(),
+  foreign key (tienda_id, cadena_id) references tiendas (id, cadena_id)
+);
+create index recuentos_cambiada on recuentos (cadena_id, cambiada_at);
 
 create table fotos (
   id uuid primary key,
   cadena_id uuid not null references cadenas,
   entrega_id uuid references entregas on delete cascade,
   linea_id uuid,
-  apunte_id uuid,
-  tipo text not null check (tipo in ('albaran', 'incidencia', 'etiqueta', 'apunte')),
+  rotura_id uuid references roturas on delete cascade,
+  producto_id uuid references productos on delete cascade,
+  tipo text not null check (tipo in ('albaran', 'incidencia', 'etiqueta', 'rotura', 'ficha')),
   ruta text not null
 );
 create index fotos_entrega on fotos (entrega_id);
-
-create table apuntes (
-  id uuid primary key,
-  cadena_id uuid not null references cadenas,
-  tienda_id uuid not null,
-  tipo text not null check (tipo in ('rotura', 'merma', 'aviso')),
-  producto text not null default '',
-  cantidad numeric(12, 3) check (cantidad >= 0),
-  unidad text not null default '',
-  motivo text not null default '',
-  creado_por uuid not null references perfiles,
-  ocurrido_at timestamptz not null,
-  foreign key (tienda_id, cadena_id) references tiendas (id, cadena_id)
-);
+create index fotos_rotura on fotos (rotura_id);
+create index fotos_producto on fotos (producto_id);
 
 create table costes_proveedor (
   proveedor_id uuid not null references proveedores on delete cascade,
@@ -150,6 +218,8 @@ create table casos (
   importe numeric(12, 2) not null default 0,
   -- Lines whose note carries no price: the total does not include them.
   sin_precio integer not null default 0,
+  -- Goes up when the figures change, so a draft of the old ones is not accepted.
+  version integer not null default 1,
   plazo date not null,
   asunto text not null default '',
   cuerpo text not null default '',
@@ -179,6 +249,7 @@ create table tareas (
   cadena_id uuid not null references cadenas,
   tienda_id uuid not null references tiendas,
   linea_id uuid not null references lineas on delete cascade,
+  producto_id uuid references productos,
   dia date not null,
   producto text not null,
   motivo text not null,
@@ -237,7 +308,11 @@ alter table proveedores enable row level security;
 alter table entregas enable row level security;
 alter table lineas enable row level security;
 alter table fotos enable row level security;
-alter table apuntes enable row level security;
+alter table tarjetas enable row level security;
+alter table productos enable row level security;
+alter table producto_eans enable row level security;
+alter table roturas enable row level security;
+alter table recuentos enable row level security;
 alter table costes_proveedor enable row level security;
 alter table subidas_precio enable row level security;
 alter table casos enable row level security;
@@ -254,8 +329,12 @@ create policy leer on lineas for select to authenticated
   using (exists (select 1 from entregas e where e.id = entrega_id and veo_tienda(e.tienda_id)));
 create policy leer on fotos for select to authenticated using (
   exists (select 1 from entregas e where e.id = entrega_id and veo_tienda(e.tienda_id))
-  or exists (select 1 from apuntes a where a.id = apunte_id and veo_tienda(a.tienda_id)));
-create policy leer on apuntes for select to authenticated using (veo_tienda(tienda_id));
+  or exists (select 1 from roturas r where r.id = rotura_id and veo_tienda(r.tienda_id))
+  or (producto_id is not null and cadena_id = (select mi_cadena())));
+create policy leer on productos for select to authenticated using (cadena_id = (select mi_cadena()));
+create policy leer on producto_eans for select to authenticated using (cadena_id = (select mi_cadena()));
+create policy leer on roturas for select to authenticated using (veo_tienda(tienda_id));
+create policy leer on recuentos for select to authenticated using (veo_tienda(tienda_id));
 create policy leer on tareas for select to authenticated using (veo_tienda(tienda_id));
 -- Prices and claims are office work.
 create policy leer on costes_proveedor for select to authenticated using (cadena_id = (select mi_cadena()) and (select soy_oficina()));
@@ -266,6 +345,7 @@ create policy leer on hechos for select to authenticated using (cadena_id = (sel
 
 revoke all on all tables in schema public from anon, authenticated;
 grant select on all tables in schema public to authenticated;
+revoke all on tarjetas from authenticated;
 grant all on all tables in schema public to service_role;
 
 -- ---------------------------------------------------------------------------
@@ -307,45 +387,94 @@ create function coste_caja(esperado numeric, precio numeric, importe numeric) re
 language sql immutable as
 $$ select case when importe is not null and esperado > 0 then importe / esperado else precio end $$;
 
-create function guardar_fotos(p jsonb, cadena uuid, tienda uuid, entrega uuid, apunte uuid) returns void
-language plpgsql security definer set search_path = public as $$
+create function guardar_fotos(p jsonb, cadena uuid, tienda uuid, entrega uuid default null, rotura uuid default null, producto uuid default null)
+returns void language plpgsql security definer set search_path = public as $$
 begin
   if exists (select 1 from jsonb_array_elements(coalesce(p, '[]')) f
              where f->>'ruta' not like cadena || '/' || tienda || '/%') then
     raise exception 'foto fuera de la tienda' using errcode = '42501';
   end if;
-  insert into fotos (id, cadena_id, entrega_id, apunte_id, linea_id, tipo, ruta)
-  select (f->>'id')::uuid, cadena, entrega, apunte, (f->>'linea_id')::uuid, f->>'tipo', f->>'ruta'
+  insert into fotos (id, cadena_id, entrega_id, rotura_id, producto_id, linea_id, tipo, ruta)
+  select (f->>'id')::uuid, cadena, entrega, rotura, producto, (f->>'linea_id')::uuid, f->>'tipo', f->>'ruta'
   from jsonb_array_elements(coalesce(p, '[]')) f
   on conflict (id) do nothing;
 end $$;
 
-/** Opens the claim of a closed delivery, if something was missing or damaged. */
-create function abrir_caso(e entregas) returns void
+/** The product a line or a person refers to: by id, by barcode, or by name when there is no
+ *  barcode to tell two of them apart. Creates it if nobody had seen it. */
+create function resolver_producto(cadena uuid, pid uuid, codigo text, etiqueta text, forma text default '') returns uuid
 language plpgsql security definer set search_path = public as $$
-declare c uuid; total numeric; faltan_precios integer;
+declare r uuid; cod text := case when codigo ~ '^[0-9]{8,14}$' then codigo end; nom text := trim(coalesce(etiqueta, ''));
 begin
-  if not exists (select 1 from lineas where entrega_id = e.id and contado is not null
-                 and (contado < esperado or danado > 0)) then return; end if;
+  if pid is not null then
+    select id into r from productos where id = pid and cadena_id = cadena;
+    if r is not null then return r; end if;
+  end if;
+  if cod is null and nom = '' then return null; end if;
+  -- Two phones closing at once must not create the same product twice.
+  perform pg_advisory_xact_lock(hashtextextended(cadena::text, 1));
+  if cod is not null then
+    select producto_id into r from producto_eans where cadena_id = cadena and ean = cod;
+    if r is not null then return r; end if;
+  end if;
+  select p.id into r from productos p where p.cadena_id = cadena and lower(p.nombre) = lower(nom)
+    and (cod is null or not exists (select 1 from producto_eans x where x.producto_id = p.id))
+  order by p.cambiada_at limit 1;
+  if r is null then
+    insert into productos (id, cadena_id, nombre, formato)
+    values (case when exists (select 1 from productos where id = pid) then gen_random_uuid() else coalesce(pid, gen_random_uuid()) end,
+            cadena, coalesce(nullif(nom, ''), cod), coalesce(forma, ''))
+    returning id into r;
+  end if;
+  if cod is not null then
+    insert into producto_eans (cadena_id, ean, producto_id) values (cadena, cod, r);
+    update productos set cambiada_at = now() where id = r;
+  end if;
+  return r;
+end $$;
 
-  insert into casos (cadena_id, tienda_id, entrega_id, proveedor_id, plazo)
-  -- Four days: the shortest term the plan found for packed goods (art. 336 C. Comercio).
-  values (e.cadena_id, e.tienda_id, e.id, e.proveedor_id, (e.cerrada_at at time zone 'Europe/Madrid')::date + 4)
-  returning id into c;
+/** Opens or refreshes the claim of a closed delivery with what counts today: the reviewed
+ *  figures where someone reviewed them, the first count elsewhere. */
+create function poner_caso(e entregas) returns void
+language plpgsql security definer set search_path = public as $$
+declare c casos; total numeric; faltan_precios integer; antes jsonb; ahora jsonb;
+begin
+  select * into c from casos where entrega_id = e.id for update;
+  -- Once sent, the supplier has those figures: they no longer move.
+  if c.id is not null and c.estado not in ('por_redactar', 'por_aprobar') then return; end if;
+  if c.id is null then
+    if not exists (select 1 from lineas where entrega_id = e.id
+                   and (coalesce(revisado, contado) < esperado or coalesce(danado_revisado, danado) > 0)) then return; end if;
+    insert into casos (cadena_id, tienda_id, entrega_id, proveedor_id, plazo)
+    -- Four days: the shortest term the plan found for packed goods (art. 336 C. Comercio).
+    values (e.cadena_id, e.tienda_id, e.id, e.proveedor_id, (e.cerrada_at at time zone 'Europe/Madrid')::date + 4)
+    returning * into c;
+    insert into hechos (cadena_id, tienda_id, tipo, entidad_id, motivo, datos)
+    values (e.cadena_id, e.tienda_id, 'caso_abierto', c.id, 'La entrega se cerró con faltas o daños', jsonb_build_object('entrega', e.id));
+  end if;
 
+  select jsonb_agg(jsonb_build_array(linea_id, contado, danado) order by linea_id) into antes from caso_lineas where caso_id = c.id;
+  delete from caso_lineas where caso_id = c.id;
   insert into caso_lineas
-  select c, l.id, l.cadena_id, l.nombre, l.unidad, l.esperado, l.contado, l.danado,
-         round((greatest(l.esperado - l.contado, 0) + l.danado) * coste_caja(l.esperado, l.precio, l.importe), 2)
+  select c.id, l.id, l.cadena_id, l.nombre, l.unidad, l.esperado, f.contado, f.danado,
+         round((greatest(l.esperado - f.contado, 0) + f.danado) * coste_caja(l.esperado, l.precio, l.importe), 2)
   from lineas l
-  where l.entrega_id = e.id and l.contado is not null and (l.contado < l.esperado or l.danado > 0);
+  -- Damage without a count means everything else was there.
+  cross join lateral (select coalesce(l.revisado, l.contado, l.esperado) as contado, coalesce(l.danado_revisado, l.danado) as danado) f
+  where l.entrega_id = e.id and (f.contado < l.esperado or f.danado > 0);
+  select jsonb_agg(jsonb_build_array(linea_id, contado, danado) order by linea_id),
+         coalesce(sum(importe), 0), count(*) filter (where importe is null)
+    into ahora, total, faltan_precios from caso_lineas where caso_id = c.id;
 
-  select coalesce(sum(importe), 0), count(*) filter (where importe is null)
-    into total, faltan_precios from caso_lineas where caso_id = c;
-  update casos set importe = total, sin_precio = faltan_precios where id = c;
-
-  insert into hechos (cadena_id, tienda_id, tipo, entidad_id, motivo, datos)
-  values (e.cadena_id, e.tienda_id, 'caso_abierto', c, 'La entrega se cerró con faltas o daños',
-          jsonb_build_object('entrega', e.id, 'importe', total, 'sin_precio', faltan_precios));
+  if ahora is null then
+    insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, motivo)
+    values (e.cadena_id, e.tienda_id, auth.uid(), 'caso_descartada', c.id, 'Al revisarla no quedaba nada que reclamar');
+  end if;
+  update casos set importe = total, sin_precio = faltan_precios,
+    version = version + (ahora is distinct from antes)::integer,
+    -- With other figures the old draft is worthless: the agent writes it again.
+    estado = case when ahora is null then 'descartada' when ahora is distinct from antes then 'por_redactar' else estado end
+  where id = c.id;
 end $$;
 
 create function revisar_precios(e entregas) returns void
@@ -382,7 +511,7 @@ begin
   select * into previa from entregas where id = (p->>'id')::uuid for update;
   if previa.id is not null then
     if previa.tienda_id <> u.tienda_id then raise exception 'entrega de otra tienda' using errcode = '42501'; end if;
-    if previa.estado = 'cerrada' or previa.rev >= nueva_rev then return previa.estado; end if;
+    if previa.estado in ('cerrada', 'descartada') or previa.rev >= nueva_rev then return previa.estado; end if;
   end if;
 
   if trim(coalesce(p->>'proveedor', '')) <> '' then
@@ -391,50 +520,137 @@ begin
     select id into prov from proveedores where cadena_id = u.cadena_id and lower(nombre) = lower(trim(p->>'proveedor'));
   end if;
 
-  insert into entregas (id, cadena_id, tienda_id, proveedor_id, proveedor, numero, fecha, estado, rev, iniciada_at, cerrada_at, creada_por)
+  insert into entregas (id, cadena_id, tienda_id, proveedor_id, proveedor, numero, fecha, estado, rev, iniciada_at, cerrada_at, creada_por, palets, marcada)
   values ((p->>'id')::uuid, u.cadena_id, u.tienda_id, prov, trim(coalesce(p->>'proveedor', '')), coalesce(p->>'numero', ''),
           coalesce(p->>'fecha', ''), p->>'estado', nueva_rev, (p->>'iniciada_at')::timestamptz,
-          case when p->>'estado' = 'cerrada' then coalesce((p->>'cerrada_at')::timestamptz, now()) end, u.id)
+          case when p->>'estado' = 'cerrada' then coalesce((p->>'cerrada_at')::timestamptz, now()) end, u.id,
+          (p->>'palets')::integer, coalesce((p->>'marcada')::boolean, false))
   on conflict (id) do update set
     proveedor_id = excluded.proveedor_id, proveedor = excluded.proveedor, numero = excluded.numero, fecha = excluded.fecha,
-    estado = excluded.estado, rev = excluded.rev, cerrada_at = excluded.cerrada_at
+    estado = excluded.estado, rev = excluded.rev, cerrada_at = excluded.cerrada_at,
+    palets = excluded.palets, marcada = excluded.marcada, cambiada_at = now()
   returning * into e;
 
   delete from lineas where entrega_id = e.id;
   insert into lineas (id, entrega_id, cadena_id, orden, nombre, ean, lote, caducidad, unidad, esperado, kilos, precio, importe,
-                      confianza, contado, danado, modo, corregida)
+                      confianza, contado, danado, modo, corregida, uds_caja, fresco, peticion)
   select (l->>'id')::uuid, e.id, u.cadena_id, n, l->>'nombre', coalesce(l->>'ean', ''), coalesce(l->>'lote', ''),
          (l->>'caducidad')::date, coalesce(l->>'unidad', ''), (l->>'esperado')::numeric, (l->>'kilos')::numeric,
          (l->>'precio')::numeric, (l->>'importe')::numeric, (l->>'confianza')::numeric, (l->>'contado')::numeric,
-         coalesce((l->>'danado')::numeric, 0), l->>'modo', coalesce((l->>'corregida')::boolean, false)
+         coalesce((l->>'danado')::numeric, 0), l->>'modo', coalesce((l->>'corregida')::boolean, false),
+         nullif((l->>'uds_caja')::numeric, 0), coalesce((l->>'fresco')::boolean, false), nullif(l->'peticion', 'null')
   from jsonb_array_elements(coalesce(p->'lineas', '[]')) with ordinality as t (l, n);
 
-  perform guardar_fotos(p->'fotos', u.cadena_id, u.tienda_id, e.id, null);
+  perform guardar_fotos(p->'fotos', u.cadena_id, u.tienda_id, entrega => e.id);
 
   -- The full document goes into the history, so every count can be traced afterwards.
   insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, datos)
   values (u.cadena_id, u.tienda_id, u.id, 'entrega_' || e.estado, e.id, p);
 
   if e.estado = 'cerrada' then
-    perform abrir_caso(e);
+    update lineas set producto_id = resolver_producto(u.cadena_id, null, ean, nombre, unidad) where entrega_id = e.id;
+    perform poner_caso(e);
     perform revisar_precios(e);
   end if;
   return e.estado;
 end $$;
 
-create function guardar_apunte(p jsonb) returns void
+/** Someone confirms what happened with a difference. Until then its claim cannot be sent.
+ *  `hay` is how many boxes there really are; `rotas`, how many of the missing came damaged. */
+create function revisar_linea(linea uuid, resultado text, hay numeric default null, rotas numeric default 0) returns void
 language plpgsql security definer set search_path = public as $$
-declare u perfiles := yo();
+declare u perfiles := yo(); l lineas; e entregas; nuevo numeric; mal numeric;
 begin
-  if u.tienda_id is null then raise exception 'solo una tienda apunta' using errcode = '42501'; end if;
-  insert into apuntes (id, cadena_id, tienda_id, tipo, producto, cantidad, unidad, motivo, creado_por, ocurrido_at)
-  values ((p->>'id')::uuid, u.cadena_id, u.tienda_id, p->>'tipo', coalesce(p->>'producto', ''), (p->>'cantidad')::numeric,
-          coalesce(p->>'unidad', ''), coalesce(p->>'motivo', ''), u.id, (p->>'ocurrido_at')::timestamptz)
+  select * into l from lineas where id = linea for update;
+  select * into e from entregas where id = l.entrega_id;
+  if e.id is null or not veo_tienda(e.tienda_id) then raise exception 'línea no encontrada' using errcode = '42501'; end if;
+  if l.revision is not null then return; end if;
+  if e.estado <> 'cerrada' or l.contado is null or l.contado = l.esperado then
+    raise exception 'no hay ninguna diferencia que revisar' using errcode = '22023';
+  end if;
+  nuevo := case resultado
+    when 'corregida' then hay
+    when 'rotura' then least(l.esperado, l.contado + rotas)
+    else l.contado end;
+  if nuevo is null then raise exception 'falta la cantidad' using errcode = '22023'; end if;
+  mal := case resultado when 'rotura' then l.danado + (nuevo - l.contado) else least(l.danado, nuevo) end;
+  update lineas set revision = resultado, revisado = nuevo, danado_revisado = mal, revisada_por = u.id, revisada_at = now()
+  where id = linea;
+  update entregas set cambiada_at = now() where id = e.id;
+  insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, datos)
+  values (e.cadena_id, e.tienda_id, u.id, 'linea_revisada', linea,
+          jsonb_build_object('entrega', e.id, 'resultado', resultado, 'contado', l.contado, 'revisado', nuevo, 'danado', mal));
+  perform poner_caso(e);
+end $$;
+
+create function guardar_rotura(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare u perfiles := yo(); ent uuid := (p->>'entrega_id')::uuid;
+begin
+  if u.tienda_id is null then raise exception 'solo una tienda registra roturas' using errcode = '42501'; end if;
+  if ent is not null and not exists (select 1 from entregas where id = ent and tienda_id = u.tienda_id) then
+    raise exception 'entrega no encontrada' using errcode = '42501';
+  end if;
+  insert into roturas (id, cadena_id, tienda_id, origen, producto_id, entrega_id, linea_id, nombre, motivo, cajas, observaciones, creada_por, ocurrida_at)
+  values ((p->>'id')::uuid, u.cadena_id, u.tienda_id, p->>'origen',
+          -- A breakage about a whole delivery names the note, not a product.
+          case when coalesce((p->>'es_producto')::boolean, true)
+            then resolver_producto(u.cadena_id, (p->>'producto_id')::uuid, p->>'ean', p->>'nombre') end,
+          ent, (p->>'linea_id')::uuid, p->>'nombre', p->>'motivo', (p->>'cajas')::numeric, coalesce(p->>'observaciones', ''),
+          u.id, (p->>'ocurrida_at')::timestamptz)
   on conflict (id) do nothing;
   if not found then return; end if;
-  perform guardar_fotos(p->'fotos', u.cadena_id, u.tienda_id, null, (p->>'id')::uuid);
+  perform guardar_fotos(p->'fotos', u.cadena_id, u.tienda_id, rotura => (p->>'id')::uuid);
   insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, datos)
-  values (u.cadena_id, u.tienda_id, u.id, 'apunte', (p->>'id')::uuid, p);
+  values (u.cadena_id, u.tienda_id, u.id, 'rotura', (p->>'id')::uuid, p);
+end $$;
+
+create function decidir_rotura(rotura uuid, aprobar boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare u perfiles := yo(); r roturas;
+begin
+  select * into r from roturas where id = rotura for update;
+  if r.id is null or r.cadena_id <> u.cadena_id or u.rol <> 'oficina' then
+    raise exception 'rotura no encontrada' using errcode = '42501';
+  end if;
+  if r.estado <> 'pendiente' then return; end if;
+  update roturas set estado = case when aprobar then 'aprobada' else 'rechazada' end,
+    decidida_por = u.id, decidida_at = now(), cambiada_at = now() where id = rotura;
+  insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id)
+  values (r.cadena_id, r.tienda_id, u.id, case when aprobar then 'rotura_aprobada' else 'rotura_rechazada' end, r.id);
+end $$;
+
+create function guardar_recuento(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare u perfiles := yo(); prod uuid;
+begin
+  if u.tienda_id is null then raise exception 'solo una tienda recuenta' using errcode = '42501'; end if;
+  prod := resolver_producto(u.cadena_id, (p->>'producto_id')::uuid, p->>'ean', p->>'nombre');
+  insert into recuentos (id, cadena_id, tienda_id, producto_id, cajas, creado_por, ocurrido_at)
+  values ((p->>'id')::uuid, u.cadena_id, u.tienda_id, prod, (p->>'cajas')::numeric, u.id, (p->>'ocurrido_at')::timestamptz)
+  on conflict (id) do nothing;
+  if not found then return; end if;
+  insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, datos)
+  values (u.cadena_id, u.tienda_id, u.id, 'recuento', prod, p);
+end $$;
+
+/** New sheet, or a barcode linked to an existing one. */
+create function guardar_producto(p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare u perfiles := yo(); prod uuid; de uuid;
+begin
+  select producto_id into de from producto_eans where cadena_id = u.cadena_id and ean = p->>'nuevo_ean';
+  prod := resolver_producto(u.cadena_id, (p->>'producto_id')::uuid, p->>'ean', p->>'nombre', p->>'formato');
+  if p->>'nuevo_ean' is not null and de is distinct from prod then
+    if de is not null then raise exception 'ese código ya es de otro producto' using errcode = '22023'; end if;
+    insert into producto_eans (cadena_id, ean, producto_id) values (u.cadena_id, p->>'nuevo_ean', prod);
+    update productos set cambiada_at = now() where id = prod;
+  end if;
+  if u.tienda_id is not null then
+    perform guardar_fotos(p->'fotos', u.cadena_id, u.tienda_id, producto => prod);
+  end if;
+  insert into hechos (cadena_id, tienda_id, autor, tipo, entidad_id, datos)
+  values (u.cadena_id, u.tienda_id, u.id, 'producto', prod, p);
 end $$;
 
 create function responder_tarea(tarea uuid, cuantas numeric, que text) returns void
@@ -467,6 +683,9 @@ begin
     else false end) then
     raise exception 'de % no se pasa a %', c.estado, a using errcode = '22023';
   end if;
+  if a = 'enviada' and exists (select 1 from lineas where entrega_id = c.entrega_id and contado < esperado and revision is null) then
+    raise exception 'falta confirmar las diferencias' using errcode = '22023';
+  end if;
   if a = 'cobrada' and trim(coalesce(ref_abono, '')) = '' then
     raise exception 'falta la referencia del abono' using errcode = '22023';
   end if;
@@ -489,14 +708,37 @@ begin
   update proveedores set email = nullif(trim(correo), '') where id = proveedor and cadena_id = u.cadena_id;
 end $$;
 
-/** Products this supplier has failed on lately: the ones worth counting blind. */
-create function fallos_proveedor(nombre_proveedor text) returns table (clave text)
+/** The last time each product of this supplier came short or damaged: what is worth asking about. */
+create function historial_proveedor(nombre_proveedor text) returns table (clave text, faltaron numeric, danadas numeric)
 language sql stable security definer set search_path = public as $$
-  select distinct coalesce(nullif(l.ean, ''), lower(l.nombre))
+  select distinct on (1) coalesce(nullif(l.ean, ''), lower(l.nombre)), greatest(l.esperado - f.contado, 0), f.danado
   from lineas l join entregas e on e.id = l.entrega_id
+  cross join lateral (select coalesce(l.revisado, l.contado) as contado, coalesce(l.danado_revisado, l.danado) as danado) f
   where e.cadena_id = mi_cadena() and lower(e.proveedor) = lower(trim(nombre_proveedor))
-    and e.cerrada_at > now() - interval '60 days'
-    and l.contado is not null and (l.contado < l.esperado or l.danado > 0)
+    and e.cerrada_at > now() - interval '60 days' and (f.contado < l.esperado or f.danado > 0)
+  order by 1, e.cerrada_at desc
+$$;
+
+/** Who usually comes on a day like today and has not come yet, from the store's own history. */
+create function entregas_esperadas() returns table (proveedor text, veces integer, semanas integer, hora text, lineas integer)
+language sql stable security definer set search_path = public as $$
+  with hoy as (select (now() at time zone 'Europe/Madrid')::date as d),
+  hist as (
+    select e.proveedor_id, e.proveedor, e.iniciada_at at time zone 'Europe/Madrid' as t,
+           (select count(*) from lineas l where l.entrega_id = e.id) as n
+    from entregas e
+    where e.tienda_id = (select tienda_id from perfiles where id = auth.uid())
+      and e.proveedor_id is not null and e.iniciada_at > now() - interval '57 days'
+  ), ventana as (select greatest(1, ((select d from hoy) - min(t)::date) / 7) as n from hist)
+  select max(h.proveedor), count(distinct h.t::date)::integer, max(v.n)::integer,
+         to_char('2000-01-01'::timestamp + percentile_cont(0.5) within group (order by h.t::time - time '00:00'), 'HH24:MI'),
+         round(percentile_cont(0.5) within group (order by h.n))::integer
+  from hist h, ventana v, hoy
+  where h.t::date < hoy.d and extract(isodow from h.t) = extract(isodow from hoy.d)
+    and not exists (select 1 from hist x where x.proveedor_id = h.proveedor_id and x.t::date = hoy.d)
+  group by h.proveedor_id
+  having count(distinct h.t::date) >= 2 and count(distinct h.t::date) * 2 >= max(v.n)
+  order by 4
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -513,13 +755,13 @@ begin
     select l.*, e.tienda_id, row_number() over (
         partition by e.tienda_id order by l.caducidad, l.importe desc nulls last, l.id) as puesto
     from lineas l join entregas e on e.id = l.entrega_id
-    where e.estado = 'cerrada' and l.caducidad between hoy and hoy + 2 and coalesce(l.contado, 0) - l.danado > 0
+    where e.estado = 'cerrada' and l.caducidad between hoy and hoy + 2 and coalesce(l.revisado, l.contado, 0) - coalesce(l.danado_revisado, l.danado) > 0
       -- Settled lots do not come back: someone already said there are none left, or acted on them.
       and not exists (select 1 from tareas t where t.linea_id = l.id
                       and (t.dia = hoy or t.quedan = 0 or t.accion in ('donar', 'tirar')))
   ), nuevas as (
-    insert into tareas (cadena_id, tienda_id, linea_id, dia, producto, motivo, caducidad)
-    select c.cadena_id, c.tienda_id, c.id, hoy, c.nombre,
+    insert into tareas (cadena_id, tienda_id, linea_id, producto_id, dia, producto, motivo, caducidad)
+    select c.cadena_id, c.tienda_id, c.id, c.producto_id, hoy, c.nombre,
            case c.caducidad - hoy when 0 then 'Caduca hoy' when 1 then 'Caduca mañana' else 'Caduca en 2 días' end
              || case when c.lote <> '' then ' · lote ' || c.lote else '' end,
            c.caducidad
@@ -535,12 +777,12 @@ begin
   return n;
 end $$;
 
-create function guardar_borrador(caso uuid, texto_asunto text, texto_cuerpo text, autor_texto text) returns void
+create function guardar_borrador(caso uuid, leida integer, texto_asunto text, texto_cuerpo text, autor_texto text) returns void
 language plpgsql security definer set search_path = public as $$
 declare c casos;
 begin
   update casos set asunto = texto_asunto, cuerpo = texto_cuerpo, redactado_por = autor_texto, estado = 'por_aprobar'
-  where id = caso and estado = 'por_redactar' returning * into c;
+  where id = caso and estado = 'por_redactar' and version = leida returning * into c;
   if c.id is null then return; end if;
   insert into hechos (cadena_id, tienda_id, tipo, entidad_id, motivo, datos)
   values (c.cadena_id, c.tienda_id, 'caso_redactado', c.id, 'Reclamación lista para que una persona la apruebe',
@@ -550,9 +792,11 @@ end $$;
 -- Postgres lets anyone run a new function: close that, then open only what the app uses.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function mi_cadena(), veo_tienda(uuid), soy_oficina(), veo_carpeta(text),
-  guardar_entrega(jsonb), guardar_apunte(jsonb), responder_tarea(uuid, numeric, text),
-  mover_caso(uuid, text, text, text, text), correo_proveedor(uuid, text), fallos_proveedor(text) to authenticated;
-grant execute on function preparar_dia(), guardar_borrador(uuid, text, text, text) to service_role;
+  guardar_entrega(jsonb), revisar_linea(uuid, text, numeric, numeric), guardar_rotura(jsonb), decidir_rotura(uuid, boolean),
+  guardar_recuento(jsonb), guardar_producto(jsonb), responder_tarea(uuid, numeric, text),
+  mover_caso(uuid, text, text, text, text), correo_proveedor(uuid, text), historial_proveedor(text),
+  entregas_esperadas() to authenticated;
+grant execute on function preparar_dia(), guardar_borrador(uuid, integer, text, text, text) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- The two gates of the phase: 80 % of deliveries recorded, median under 3 minutes

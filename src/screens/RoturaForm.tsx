@@ -1,72 +1,141 @@
 import { useState } from 'react';
+import { MOTIVOS } from '../../supabase/functions/_shared/reglas';
 import UI from '../ds';
+import Camera from './Camera';
 import Header from '../components/Header';
 import { StepperRow } from '../components/Stepper';
-import { IconCheck, IconChevronDown, IconConductor, IconEtiqueta, IconFoto } from '../components/icons';
-import { Body, Button, Footer, Foto, ListRow, RADIUS, SectionTitle, Segmented } from '../components/ui';
-import { MOTIVOS } from '../data/fixtures';
+import { IconConductor, IconEtiqueta } from '../components/icons';
+import { Aviso, Body, BotonVoz, Button, Campo, Desplegable, Footer, Foto, ListRow, PedirFoto, SectionTitle, Segmented } from '../components/ui';
+import { ErrorLectura, useFuente } from '../datos/fuente';
+import { IMPUTA, type Diferencia } from '../datos/logica';
+import type { Entrega, FotoRef, OrigenRotura } from '../datos/tipos';
 
-export type RoturaOrigenTipo = 'balda' | 'conductor' | 'descarga';
+/** A breakage being filled in. */
+export type Borrador = {
+  origen: OrigenRotura;
+  producto_id: string | null;
+  ean: string;
+  nombre: string;
+  /** Nobody has said yet which product it is. */
+  porNombrar: boolean;
+  /** About the whole note when no line is chosen. */
+  entrega: Entrega | null;
+  linea_id: string | null;
+  sub: string;
+  motivo: string;
+  cajas: number | null;
+  observaciones: string;
+  fotos: FotoRef[];
+  /** Set when it settles a difference: those boxes never entered the count. */
+  diferencia?: Diferencia;
+};
 
 type Props = {
-  origen: RoturaOrigenTipo;
-  /** Present when the breakage starts from a product: the employee then says where it happened. */
-  onOrigen?: (o: RoturaOrigenTipo) => void;
-  producto: string;
-  productoSub: string;
+  b: Borrador;
+  onCambiar: (c: Partial<Borrador>) => void;
   onProducto?: () => void;
-  photo: string | null;
-  motivo: string;
-  onMotivo: (m: string) => void;
-  cajas: number;
-  onCajas: (d: number) => void;
-  observaciones: string;
-  onObservaciones: (v: string) => void;
   onBack: () => void;
   onSave: () => void;
 };
 
-export const IMPUTA: Record<RoturaOrigenTipo, string> = {
-  conductor: 'transportista',
-  balda: 'almacén',
-  descarga: 'proveedor',
-};
-
-const ORIGEN_LABEL: Record<RoturaOrigenTipo, string> = {
+const ORIGEN_LABEL: Record<OrigenRotura, string> = {
   balda: 'Producto en balda',
   conductor: 'Albarán del conductor',
   descarga: 'Durante la descarga',
 };
 
-export default function RoturaForm(p: Props) {
-  const [open, setOpen] = useState(false);
+export default function RoturaForm({ b, onCambiar, onProducto, onBack, onSave }: Props) {
+  const fuente = useFuente();
+  const [camara, setCamara] = useState(false);
+  const [oyendo, setOyendo] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const dePie = !!b.producto_id && b.origen !== 'descarga' && !b.entrega;
+
+  const conVoz = async (audio: Blob | null) => {
+    setOyendo(true);
+    setAviso(null);
+    try {
+      const r = await fuente.leerRotura(audio ?? new Blob());
+      // What the person already chose is not overwritten by what was heard.
+      onCambiar({
+        ...(b.porNombrar && r.producto ? { nombre: r.producto } : {}),
+        ...(r.cajas ? { cajas: r.cajas } : {}),
+        ...(MOTIVOS.includes(r.motivo) ? { motivo: r.motivo } : {}),
+        observaciones: r.observaciones || b.observaciones,
+      });
+    } catch (e) {
+      setAviso(e instanceof ErrorLectura && e.fallo === 'sin_conexion' ? 'Sin conexión no puedo escucharte. Escríbelo.' : 'No te he entendido. Repítelo o escríbelo.');
+    }
+    setOyendo(false);
+  };
+
+  const elegir = (id: string) => {
+    const l = b.entrega!.lineas.find((x) => x.id === id);
+    onCambiar(l ? { linea_id: l.id, producto_id: l.producto_id, ean: l.ean, nombre: l.nombre } : { linea_id: null, producto_id: null, ean: '', nombre: '' });
+  };
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={p.onBack} title="Registrar rotura" sub={p.onOrigen ? undefined : ORIGEN_LABEL[p.origen]} />
+      <Header
+        onBack={onBack}
+        title="Registrar rotura"
+        sub={dePie ? undefined : ORIGEN_LABEL[b.origen]}
+        right={
+          fuente.demo ? (
+            <Button onClick={() => void conVoz(null)} disabled={oyendo} variant="secondary" style={{ height: 44, padding: '0 14px', fontSize: 14, marginRight: 12 }}>
+              {oyendo ? 'Escuchando…' : 'Contarlo'}
+            </Button>
+          ) : (
+            <BotonVoz ocupado={oyendo} onAudio={(a) => void conVoz(a)} onFallo={() => setAviso('No hay acceso al micrófono.')} style={{ marginRight: 12 }}>
+              Contarlo
+            </BotonVoz>
+          )
+        }
+      />
 
       <Body>
+        {aviso && <Aviso titulo={aviso} />}
         <ListRow
-          lead={<Foto src={p.photo} alt="Evidencia" size={56} />}
-          title={p.producto}
+          lead={<Foto foto={b.fotos[0]} alt="Evidencia" size={56} />}
+          title={b.nombre || (b.entrega ? [b.entrega.numero, b.entrega.proveedor].filter(Boolean).join(' · ') : 'Producto sin identificar')}
           sub={
             <>
-              {p.productoSub}
-              <br />
-              Imputa: {IMPUTA[p.origen]}
+              {b.sub && (
+                <>
+                  {b.sub}
+                  <br />
+                </>
+              )}
+              Imputa: {IMPUTA[b.origen]}
             </>
           }
-          onClick={p.onProducto}
+          onClick={onProducto}
           last
         />
 
-        {p.onOrigen && (
+        {b.porNombrar && <Campo label="Producto" value={b.nombre} onChange={(nombre) => onCambiar({ nombre })} />}
+        {b.entrega && !b.diferencia && b.entrega.lineas.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <SectionTitle>¿Qué producto?</SectionTitle>
+            <Desplegable
+              label="Producto"
+              value={b.linea_id ?? (b.origen === 'conductor' ? '' : null)}
+              onChange={elegir}
+              options={[
+                ...(b.origen === 'conductor' ? [{ value: '', label: 'Todo el albarán' }] : []),
+                ...b.entrega.lineas.map((l) => ({ value: l.id, label: l.nombre })),
+              ]}
+            />
+          </div>
+        )}
+
+        {dePie && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <SectionTitle>¿Dónde se ha roto?</SectionTitle>
             <Segmented
               label="Dónde se ha roto"
-              value={p.origen}
-              onChange={p.onOrigen}
+              value={b.origen}
+              onChange={(origen) => onCambiar({ origen })}
               options={[
                 { value: 'balda', label: 'En balda', icon: <IconEtiqueta size={20} /> },
                 { value: 'conductor', label: 'En la entrega', icon: <IconConductor size={20} /> },
@@ -77,148 +146,62 @@ export default function RoturaForm(p: Props) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <SectionTitle>Motivo</SectionTitle>
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              onClick={() => setOpen(!open)}
-              aria-expanded={open}
-              style={{
-                width: '100%',
-                height: 56,
-                padding: '0 16px',
-                borderRadius: RADIUS,
-                border: '1px solid var(--border)',
-                background: 'var(--card)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                cursor: 'pointer',
-                font: '600 15px var(--font-sans)',
-                color: 'var(--foreground)',
-              }}
-            >
-              {p.motivo}
-              <div style={{ color: 'var(--muted-foreground)', flexShrink: 0, display: 'flex' }}>
-                <IconChevronDown size={20} />
-              </div>
-            </button>
-            {open && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 60,
-                  left: 0,
-                  right: 0,
-                  zIndex: 20,
-                  borderRadius: RADIUS,
-                  border: '1px solid var(--border)',
-                  background: 'var(--popover)',
-                  boxShadow: '0 18px 40px oklch(0 0 0 / .18)',
-                  overflow: 'hidden',
-                }}
-              >
-                {MOTIVOS.map((m) => {
-                  const sel = m === p.motivo;
-                  return (
-                    <button
-                      type="button"
-                      key={m}
-                      onClick={() => {
-                        p.onMotivo(m);
-                        setOpen(false);
-                      }}
-                      className="press-ghost"
-                      style={{
-                        width: '100%',
-                        height: 52,
-                        border: 0,
-                        padding: '0 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        cursor: 'pointer',
-                        font: `${sel ? 600 : 500} 15px var(--font-sans)`,
-                        color: 'var(--popover-foreground)',
-                        background: sel ? 'var(--accent)' : 'transparent',
-                      }}
-                    >
-                      {m}
-                      {sel && <IconCheck size={20} />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <Desplegable label="Motivo" value={b.motivo} onChange={(motivo) => onCambiar({ motivo })} options={MOTIVOS.map((m) => ({ value: m, label: m }))} />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <SectionTitle>Cantidad afectada</SectionTitle>
-          <StepperRow
-            label="Cajas roturadas"
-            hint="salen del stock recibido"
-            value={p.cajas}
-            onDec={() => p.onCajas(-1)}
-            onInc={() => p.onCajas(1)}
-          />
+          <StepperRow label="Cajas roturadas" hint="0,5 si es media caja" value={b.cajas} onChange={(cajas) => onCambiar({ cajas })} />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <SectionTitle>Evidencia</SectionTitle>
-          <div style={{ display: 'flex', gap: 10 }}>
-            {p.photo ? (
-              <Foto src={p.photo} alt="Foto de la rotura" size={78} />
-            ) : (
-              <div
-                style={{
-                  width: 78,
-                  height: 78,
-                  boxSizing: 'border-box',
-                  flexShrink: 0,
-                  borderRadius: RADIUS,
-                  border: '1px dashed var(--muted-foreground)',
-                  color: 'var(--muted-foreground)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                  font: '400 12px/1 var(--font-sans)',
-                }}
-              >
-                <IconFoto size={22} />
-                Sin foto
-              </div>
-            )}
-            <div style={{ flex: 1, display: 'flex', alignSelf: 'stretch' }}>
-              <UI.Textarea
-                placeholder="Observaciones (opcional)…"
-                value={p.observaciones}
-                onChange={(e) => p.onObservaciones(e.target.value)}
-                style={{ height: 78, minHeight: 78, resize: 'none', flex: 1, fontSize: 14 }}
-              />
-            </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {b.fotos.map((f) => (
+              <Foto key={f.id} foto={f} alt="Foto de la rotura" size={78} />
+            ))}
+            <PedirFoto onClick={() => setCamara(true)} label="Fotografiar la rotura" />
           </div>
+          <UI.Textarea
+            aria-label="Observaciones"
+            placeholder="Observaciones (opcional)…"
+            value={b.observaciones}
+            onChange={(e: { target: { value: string } }) => onCambiar({ observaciones: e.target.value })}
+            style={{ height: 78, minHeight: 78, resize: 'none', fontSize: 14 }}
+          />
         </div>
 
         <UI.Alert style={{ fontSize: 13, padding: '12px 14px' }}>
           <UI.AlertTitle>Necesita aprobación</UI.AlertTitle>
-          <UI.AlertDescription>
-            La rotura se envía al responsable de almacén; queda en la cola hasta que haya cobertura.
-          </UI.AlertDescription>
+          <UI.AlertDescription>La aprueba el responsable; sin cobertura, espera en la cola.</UI.AlertDescription>
         </UI.Alert>
       </Body>
 
       <Footer>
-        <Button onClick={p.onBack} variant="secondary">
+        <Button onClick={onBack} variant="secondary">
           Cancelar
         </Button>
-        <Button onClick={p.onSave} variant="danger" disabled={p.cajas === 0} style={{ flex: 1 }}>
+        <Button
+          onClick={onSave}
+          variant="danger"
+          disabled={!b.cajas || oyendo || (!b.nombre.trim() && !(b.entrega && b.origen === 'conductor'))}
+          style={{ flex: 1 }}
+        >
           Registrar rotura
         </Button>
       </Footer>
+      {camara && (
+        <Camera
+          mode="incidencia"
+          title="Rotura"
+          subtitle={b.nombre || 'Evidencia'}
+          onBack={() => setCamara(false)}
+          onShoot={(foto) => {
+            setCamara(false);
+            if (foto) void fuente.guardarFoto(foto, 'rotura').then((f) => onCambiar({ fotos: [...b.fotos, f] }));
+          }}
+        />
+      )}
     </div>
   );
 }
