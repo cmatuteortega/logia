@@ -1,14 +1,22 @@
-# ailelog · Recepción de albaranes
+# Logia · Recepción y reclamaciones
 
-Vite + React 18 + TypeScript. The UI is a faithful implementation of a Claude Design
-prototype — when changing a screen, match the existing inline-style idiom rather than
+Vite + React 18 + TypeScript. The UI started as an implementation of a Claude Design
+prototype: when changing a screen, match the existing inline-style idiom rather than
 introducing a styling layer.
 
 - Design-system components come from `public/ds/` via the `UI` proxy in `src/ds.ts`.
   The bundle's stylesheet is a closed set of utility classes; for any colour outside it
   use the CSS tokens directly (`var(--primary)`, `var(--destructive)`, …).
-- `GEMINI_API_KEY` is server-side only. Never prefix it with `VITE_` and never read it
-  from client code — it goes through `POST /api/gemini`.
-- Every Gemini call must keep its fixture fallback: the app is offline-first by design.
+- `src/real/` is the product and `src/App.tsx` + `src/screens/` the demo. Sample data stays in
+  the demo: the real app never imports `src/data/` values and never fills in what it could
+  not read.
+- `GEMINI_API_KEY` and the service role key live in Supabase secrets. Never prefix them with
+  `VITE_` and never read them from client code.
+- Offline-first: write to the phone (`src/real/almacen.ts`) before the network, and keep every
+  server write safe to repeat.
+- Amounts, deadlines and permissions belong in SQL or `reglas.ts`, never in a prompt.
+- Never edit a migration that has been deployed; add another one.
+- Vercel only serves the landing.
 
-Run `npm run typecheck` and `npm run build` before pushing.
+Run `npm run typecheck`, `npm run build` and `npm run test:rules` before pushing, and
+`npm run test:local` when touching `supabase/` or `src/real/`.

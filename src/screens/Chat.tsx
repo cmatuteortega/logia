@@ -31,7 +31,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
-      <Header onBack={onBack} title="Asistente Alba" sub="Ve tu albarán en curso; el resto son datos de ejemplo" />
+      <Header onBack={onBack} title="Asistente Alba" sub="Demostración con datos de ejemplo" />
 
       <div
         className="no-shrink"
@@ -63,7 +63,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
               >
                 {m.sample && (
                   <div style={{ font: '600 13px/1.3 var(--font-sans)', color: 'var(--destructive)', marginBottom: 6 }}>
-                    Sin conexión con la IA · respuesta de ejemplo
+                    Demostración · respuesta de ejemplo
                   </div>
                 )}
                 {m.text}

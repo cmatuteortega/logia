@@ -26,7 +26,9 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_API_BASE: https://logia-gilt.vercel.app
+          # Public values of the Supabase project. Without them the APK only offers the demo.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_DEV_LOGIN: 'true'
       - run: npx cap sync android
       - run: ./gradlew assembleDebug --no-daemon

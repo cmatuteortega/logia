@@ -361,25 +361,7 @@ function Dock({ usuario, onLogout }: { usuario: Usuario; onLogout: () => void })
     setDraft('');
     closeAll();
     setThinking(true);
-    const estado = (l: LineaEstado) =>
-      l.done ? `recibidas ${l.real} de ${l.esperado}` : `${l.esperado} previstas, sin escanear`;
-    const context = [
-      enCurso
-        ? `Albarán en curso: ${albaran.numero} de ${albaran.proveedor}, ${lineas.length} líneas, ${done} escaneadas, ${pend} pendientes.${sample ? ' Es un albarán de ejemplo.' : ''}`
-        : 'No hay ningún albarán en curso.',
-      ...(enCurso
-        ? [
-            `Líneas del albarán en curso: ${lineas.map((l) => `${l.name} (${estado(l)}${l.lote ? `, lote ${l.lote}` : ''}${l.cad ? `, cad. ${l.cad}` : ''})`).join('; ')}.`,
-          ]
-        : []),
-      'Otros datos del muelle (de ejemplo, no del albarán en curso):',
-      `Discrepancias sin revisar: ${sinRevisar.length}${sinRevisar.length ? ` (${sinRevisar.map((d) => `${nombreProducto(datos, d.linea.producto)}, ${d.linea.real} de ${d.linea.esperado} en ${d.recepcion.albaran}`).join('; ')})` : ''}.`,
-      `Cajas en almacén según la app: ${datos.productos.map((p) => `${p.nombre} ${p.cajas}`).join('; ')}.`,
-      `Caducidades cortas: Mango Kent L-2258 en 4 días (12 cajas), Plátano Canario L-2251 en 6 días (18 cajas).`,
-      `Roturas: ${datos.roturas.map((r) => `${r.producto ? nombreProducto(datos, r.producto) : r.albaran} ${cajasN(r.cajas)}, imputa ${r.imputa}, ${r.estado.toLowerCase()}`).join('; ')}.`,
-      `Cola de subida sin cobertura: ${QUEUED_BASE + pendingCount()} recepciones.`,
-    ].join('\n');
-    const reply = await askAssistant(usuario, q, context, history);
+    const reply = await askAssistant(q);
     setChat((c) => [...c, reply]);
     setThinking(false);
   };

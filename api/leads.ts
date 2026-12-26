@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-// Same `leads` table the earlier landing used; schema in supabase/leads.sql.
+// Same `leads` table the earlier landing used; schema in landing/leads.sql.
 const BUSINESS_TYPES = ['supermercado', 'especializada', 'obrador', 'distribuidor'];
 const STORE_COUNTS = ['1', '2-3', '4-10', '10+'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
