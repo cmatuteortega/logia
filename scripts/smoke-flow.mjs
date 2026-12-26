@@ -50,7 +50,7 @@ export async function runFlow(page, shot) {
   const shutter = async () => {
     await page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
     await page.waitForTimeout(500);
-    await page.locator('.tap').last().click();
+    await page.getByRole('button', { name: 'Hacer foto' }).click();
   };
 
   await visible('Recepcionar');
@@ -59,7 +59,7 @@ export async function runFlow(page, shot) {
   await shutter();
   await visible('Pimiento rojo');
   console.log(`delivery note read in ${Date.now() - t}ms`);
-  for (const s of ['HT-88213', 'Huertas del Tajo', 'Líneas leídas por la IA', '17 ', '41 ', 'Berenjena', 'Tomate pera'])
+  for (const s of ['HT-88213', 'Huertas del Tajo', '0 de 4 líneas', '17 ', '41 ', 'Berenjena', 'Tomate pera'])
     await page.getByText(s, { exact: false }).first().waitFor({ timeout: 2000 });
   assert.equal(await page.getByText('Datos de ejemplo').count(), 0);
   await shot('lineas');
@@ -75,7 +75,7 @@ export async function runFlow(page, shot) {
 
   await page.getByText(/^Guardar/).click();
   await page.waitForTimeout(300);
-  await page.locator('.tap-ghost, [style*="cursor: pointer"]').first().click();
+  await page.getByRole('button', { name: 'Volver' }).click();
   await visible('Recepcionar');
   // Keep the raw answers: a cut-off reply was seen once and is not reproducible on demand.
   await page.evaluate(() => {

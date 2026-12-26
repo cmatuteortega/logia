@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHIPS } from '../data/fixtures';
 import { IconArrowUp, IconDestello, IconMic } from './icons';
+import { IconButton, RADIUS } from './ui';
 
 type Props = {
   value: string;
@@ -51,6 +52,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
   };
 
   const hasDraft = !!value.trim() && !dictating;
+  const active = hasDraft || dictating;
 
   return (
     <div
@@ -58,9 +60,9 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
         display: 'flex',
         alignItems: 'center',
         gap: 10,
-        height: 64,
-        padding: '0 8px 0 16px',
-        borderRadius: 22,
+        height: 56,
+        padding: '0 3px 0 16px',
+        borderRadius: RADIUS,
         border: '1px solid var(--border)',
         background: 'var(--card)',
         flex: leadingIcon ? undefined : 1,
@@ -78,6 +80,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
         onKeyDown={(e) => {
           if (e.key === 'Enter') onSend();
         }}
+        aria-label="Pregunta al asistente"
         placeholder={placeholder ?? CHIPS[phrase % CHIPS.length]}
         style={{
           flex: 1,
@@ -85,11 +88,11 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
           border: 0,
           outline: 0,
           background: 'transparent',
-          font: '400 14px/1 var(--font-sans)',
+          font: '400 15px/1.2 var(--font-sans)',
           color: 'var(--foreground)',
         }}
       />
-      <div
+      <IconButton
         onClick={() => {
           if (justDictated.current) {
             justDictated.current = false;
@@ -103,25 +106,18 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
         }}
         onPointerUp={stopDictation}
         onPointerLeave={stopDictation}
-        className="tap"
+        label={hasDraft ? 'Enviar' : 'Dictar, mantén pulsado'}
+        className={active ? 'press' : 'press-ghost'}
+        color={active ? 'var(--primary-foreground)' : 'var(--primary)'}
         style={{
-          width: 50,
-          height: 50,
-          borderRadius: 17,
-          background: dictating ? 'var(--destructive)' : 'var(--primary)',
-          color: 'var(--primary-foreground)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          cursor: 'pointer',
-          flexShrink: 0,
-          transform: dictating ? 'scale(1.06)' : 'scale(1)',
+          borderRadius: 10,
+          background: dictating ? 'var(--destructive)' : hasDraft ? 'var(--primary)' : 'transparent',
           touchAction: 'none',
           userSelect: 'none',
         }}
       >
         {hasDraft ? <IconArrowUp /> : <IconMic />}
-      </div>
+      </IconButton>
     </div>
   );
 }

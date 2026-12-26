@@ -2,23 +2,16 @@ import { useState } from 'react';
 import UI from '../ds';
 import Header from '../components/Header';
 import { StepperRow } from '../components/Stepper';
-import { IconCheck, IconChevronDown } from '../components/icons';
+import { IconCheck, IconChevronDown, IconFoto } from '../components/icons';
+import { Body, Button, Footer, Foto, ListRow, RADIUS, SectionTitle } from '../components/ui';
 import { MOTIVOS } from '../data/fixtures';
 
 export type RoturaOrigenTipo = 'balda' | 'conductor' | 'descarga';
-
-const SECTION_LABEL = {
-  font: '600 12px/1 var(--font-sans)',
-  letterSpacing: '.04em',
-  textTransform: 'uppercase' as const,
-  color: 'var(--muted-foreground)',
-};
 
 type Props = {
   origen: RoturaOrigenTipo;
   producto: string;
   productoSub: string;
-  thumb: string;
   photo: string | null;
   motivo: string;
   onMotivo: (m: string) => void;
@@ -48,60 +41,33 @@ export default function RoturaForm(p: Props) {
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header onBack={p.onBack} title="Rotura" sub={ORIGEN_LABEL[p.origen]} />
-      <UI.Separator />
 
-      <div
-        className="no-shrink"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'auto',
-          padding: '14px 16px 18px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 18,
-        }}
-      >
-        <UI.Item variant="outline">
-          <UI.ItemMedia>
-            <div
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 12,
-                overflow: 'hidden',
-                background: 'var(--muted)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                font: '500 9.5px/1.3 var(--font-mono)',
-                color: 'var(--muted-foreground)',
-                textAlign: 'center',
-              }}
-            >
-              {p.photo ? (
-                <img src={p.photo} alt="Evidencia" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                p.thumb
-              )}
-            </div>
-          </UI.ItemMedia>
-          <UI.ItemContent>
-            <UI.ItemTitle>{p.producto}</UI.ItemTitle>
-            <UI.ItemDescription>{p.productoSub}</UI.ItemDescription>
-          </UI.ItemContent>
-          <UI.Badge variant="outline">{IMPUTA[p.origen]}</UI.Badge>
-        </UI.Item>
+      <Body>
+        <ListRow
+          lead={<Foto src={p.photo} alt="Evidencia" size={56} />}
+          title={p.producto}
+          sub={
+            <>
+              {p.productoSub}
+              <br />
+              {IMPUTA[p.origen]}
+            </>
+          }
+          last
+        />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={SECTION_LABEL}>Motivo</div>
+          <SectionTitle>Motivo</SectionTitle>
           <div style={{ position: 'relative' }}>
-            <div
+            <button
+              type="button"
               onClick={() => setOpen(!open)}
+              aria-expanded={open}
               style={{
+                width: '100%',
                 height: 56,
                 padding: '0 16px',
-                borderRadius: 16,
+                borderRadius: RADIUS,
                 border: '1px solid var(--border)',
                 background: 'var(--card)',
                 display: 'flex',
@@ -115,9 +81,9 @@ export default function RoturaForm(p: Props) {
             >
               {p.motivo}
               <div style={{ color: 'var(--muted-foreground)', flexShrink: 0, display: 'flex' }}>
-                <IconChevronDown />
+                <IconChevronDown size={20} />
               </div>
-            </div>
+            </button>
             {open && (
               <div
                 style={{
@@ -126,7 +92,7 @@ export default function RoturaForm(p: Props) {
                   left: 0,
                   right: 0,
                   zIndex: 20,
-                  borderRadius: 16,
+                  borderRadius: RADIUS,
                   border: '1px solid var(--border)',
                   background: 'var(--popover)',
                   boxShadow: '0 18px 40px oklch(0 0 0 / .18)',
@@ -136,29 +102,32 @@ export default function RoturaForm(p: Props) {
                 {MOTIVOS.map((m) => {
                   const sel = m === p.motivo;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={m}
                       onClick={() => {
                         p.onMotivo(m);
                         setOpen(false);
                       }}
-                      className="row-hover"
+                      className="press-ghost"
                       style={{
+                        width: '100%',
                         height: 52,
+                        border: 0,
                         padding: '0 16px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 12,
                         cursor: 'pointer',
-                        font: `${sel ? 600 : 500} 14.5px var(--font-sans)`,
+                        font: `${sel ? 600 : 500} 15px var(--font-sans)`,
                         color: 'var(--popover-foreground)',
                         background: sel ? 'var(--accent)' : 'transparent',
                       }}
                     >
                       {m}
-                      {sel && <IconCheck />}
-                    </div>
+                      {sel && <IconCheck size={20} />}
+                    </button>
                   );
                 })}
               </div>
@@ -167,7 +136,7 @@ export default function RoturaForm(p: Props) {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={SECTION_LABEL}>Cantidad afectada</div>
+          <SectionTitle>Cantidad afectada</SectionTitle>
           <StepperRow
             label="Cajas roturadas"
             hint="salen del stock recibido"
@@ -178,90 +147,59 @@ export default function RoturaForm(p: Props) {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={SECTION_LABEL}>Evidencia</div>
+          <SectionTitle>Evidencia</SectionTitle>
           <div style={{ display: 'flex', gap: 10 }}>
-            <div
-              style={{
-                width: 78,
-                height: 78,
-                flexShrink: 0,
-                borderRadius: 14,
-                border: '1px dashed var(--border)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                font: '500 10px/1.3 var(--font-mono)',
-                color: 'var(--muted-foreground)',
-                textAlign: 'center',
-                cursor: 'pointer',
-                overflow: 'hidden',
-              }}
-            >
-              {p.photo ? (
-                <img src={p.photo} alt="Foto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                '+ FOTO'
-              )}
-            </div>
+            {p.photo ? (
+              <Foto src={p.photo} alt="Foto de la rotura" size={78} />
+            ) : (
+              <div
+                style={{
+                  width: 78,
+                  height: 78,
+                  boxSizing: 'border-box',
+                  flexShrink: 0,
+                  borderRadius: RADIUS,
+                  border: '1px dashed var(--muted-foreground)',
+                  color: 'var(--muted-foreground)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  font: '400 12px/1 var(--font-sans)',
+                }}
+              >
+                <IconFoto size={22} />
+                Sin foto
+              </div>
+            )}
             <div style={{ flex: 1, display: 'flex', alignSelf: 'stretch' }}>
               <UI.Textarea
                 placeholder="Observaciones (opcional)…"
                 value={p.observaciones}
                 onChange={(e) => p.onObservaciones(e.target.value)}
-                style={{ height: 78, minHeight: 78, resize: 'none', flex: 1 }}
+                style={{ height: 78, minHeight: 78, resize: 'none', flex: 1, fontSize: 14 }}
               />
             </div>
           </div>
         </div>
 
-        <UI.Alert>
+        <UI.Alert style={{ fontSize: 13, padding: '12px 14px' }}>
           <UI.AlertTitle>Necesita aprobación</UI.AlertTitle>
           <UI.AlertDescription>
             La rotura se envía al responsable de almacén; queda en la cola hasta que haya cobertura.
           </UI.AlertDescription>
         </UI.Alert>
-      </div>
+      </Body>
 
-      <UI.Separator />
-      <div style={{ display: 'flex', gap: 10, padding: '12px 16px 16px', background: 'var(--card)', flexShrink: 0 }}>
-        <div
-          onClick={p.onBack}
-          className="tap-wide"
-          style={{
-            height: 56,
-            padding: '0 22px',
-            borderRadius: 16,
-            background: 'var(--secondary)',
-            color: 'var(--secondary-foreground)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            font: '600 14.5px var(--font-sans)',
-            cursor: 'pointer',
-            flexShrink: 0,
-          }}
-        >
+      <Footer>
+        <Button onClick={p.onBack} variant="secondary">
           Cancelar
-        </div>
-        <div
-          onClick={p.onSave}
-          className="tap-soft"
-          style={{
-            flex: 1,
-            height: 56,
-            borderRadius: 16,
-            background: 'var(--destructive)',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            font: '600 15.5px var(--font-sans)',
-            cursor: 'pointer',
-          }}
-        >
+        </Button>
+        <Button onClick={p.onSave} variant="danger" style={{ flex: 1 }}>
           Registrar rotura
-        </div>
-      </div>
+        </Button>
+      </Footer>
     </div>
   );
 }

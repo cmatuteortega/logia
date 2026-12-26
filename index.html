@@ -3,14 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#eae7e1" />
+    <meta name="theme-color" content="#ffffff" />
     <title>ailelog · Recepción de albaranes</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/ds/styles.css" />
     <style>
+      /* Darker secondary text and red than the design system's, to stay readable on a
+         bright dock, and one corner radius for its components and ours. */
+      :root {
+        --radius: 0.75rem;
+        --border: oklch(0.9 0.008 106.5);
+        --muted-foreground: oklch(0.47 0.022 107.3);
+        --destructive: oklch(0.52 0.21 27.3);
+        --destructive-soft: oklch(0.95 0.03 20);
+      }
       body {
         margin: 0;
-        background: #eae7e1;
+        background: var(--background);
         font-family: var(--font-sans);
         -webkit-tap-highlight-color: transparent;
       }
@@ -49,35 +58,34 @@
       .no-shrink > * {
         flex-shrink: 0;
       }
-      .tap {
-        transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+      /* Press feedback: a quick shade, no movement. */
+      .press:active {
+        filter: brightness(0.92);
       }
-      .tap:active {
-        transform: scale(0.94);
+      .press-ghost:active {
+        background: var(--muted) !important;
       }
-      .tap-card:active {
-        transform: scale(0.985);
-        background: var(--primary) !important;
-        color: var(--primary-foreground) !important;
-        border-color: var(--primary) !important;
+      @media (hover: hover) {
+        .press-ghost:hover {
+          background: var(--muted) !important;
+        }
+        .press:hover {
+          filter: brightness(0.96);
+        }
       }
-      .tap-soft:active {
-        transform: scale(0.985);
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
       }
-      .tap-wide:active {
-        transform: scale(0.97);
+      input::placeholder {
+        color: var(--muted-foreground);
+        opacity: 1;
       }
-      .tap-ghost:active {
-        background: var(--muted);
-      }
-      .row-hover:hover {
-        background: var(--accent) !important;
-      }
-      .menu-row:hover {
-        background: var(--muted);
-      }
-      .menu-row-danger:hover {
-        background: oklch(0.577 0.245 27.325 / 0.08);
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
       }
     </style>
   </head>

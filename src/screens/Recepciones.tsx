@@ -1,101 +1,103 @@
-import UI from '../ds';
+import type { CSSProperties } from 'react';
 import Header from '../components/Header';
-import { IconCameraSmall } from '../components/icons';
-import { RECEPCIONES_ESPERADAS, RECEPCIONES_HOY } from '../data/fixtures';
+import { IconConductor, IconRecepcionar, IconRecepciones } from '../components/icons';
+import { Body, Button, Estado, Footer, ListRow, Segmented, TONO } from '../components/ui';
+import { RECEPCIONES_ESPERADAS, RECEPCIONES_HOY, type Recepcion } from '../data/fixtures';
+
+export type RecepcionesTab = 'hoy' | 'esp';
 
 type Props = {
-  tab: string;
-  onTab: (v: string) => void;
-  onBack: () => void;
+  tab: RecepcionesTab;
+  onTab: (v: RecepcionesTab) => void;
+  onBack?: () => void;
   onScan: () => void;
+  /** Table layout, for the pane next to the side menu. */
+  wide: boolean;
 };
 
-export default function Recepciones({ tab, onTab, onBack, onScan }: Props) {
+const CELL: CSSProperties = {
+  height: 60,
+  padding: '0 16px 0 0',
+  borderBottom: '1px solid var(--border)',
+  font: '400 14px/1.3 var(--font-sans)',
+  color: 'var(--muted-foreground)',
+  textAlign: 'left',
+};
+
+function Tabla({ items, conAlbaran }: { items: Recepcion[]; conAlbaran: boolean }) {
+  const last = { ...CELL, paddingRight: 0, textAlign: 'right' as const };
+  const head = { height: 40, font: '500 13px/1 var(--font-sans)' };
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <thead>
+        <tr>
+          <th scope="col" style={{ ...CELL, ...head }}>Hora</th>
+          <th scope="col" style={{ ...CELL, ...head }}>Proveedor</th>
+          {conAlbaran && <th scope="col" style={{ ...CELL, ...head }}>Albarán</th>}
+          <th scope="col" style={{ ...CELL, ...head }}>{conAlbaran ? 'Líneas' : 'Frecuencia'}</th>
+          <th scope="col" style={{ ...last, ...head }}>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((r) => (
+          <tr key={r.proveedor + r.hora}>
+            <td style={{ ...CELL, fontFamily: 'var(--font-mono)' }}>{r.hora}</td>
+            <td style={{ ...CELL, font: '600 15px/1.3 var(--font-sans)', color: 'var(--foreground)' }}>{r.proveedor}</td>
+            {conAlbaran && <td style={{ ...CELL, fontFamily: 'var(--font-mono)' }}>{r.albaran}</td>}
+            <td style={CELL}>{r.detalle}</td>
+            <td style={{ ...last, fontWeight: 600, color: TONO[r.tono] }}>{r.estado}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export default function Recepciones({ tab, onTab, onBack, onScan, wide }: Props) {
   const items = tab === 'esp' ? RECEPCIONES_ESPERADAS : RECEPCIONES_HOY;
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--background)' }}>
-      <Header
-        onBack={onBack}
-        ghostBack
-        titleSize={17}
-        title="Recepciones"
-        sub="Lo de hoy y lo que se espera en este muelle"
-      />
-      <UI.Separator />
-      <div
-        className="no-shrink"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'auto',
-          padding: '12px 16px 18px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex' }}>
-          <UI.Tabs value={tab} onValueChange={onTab}>
-            <UI.TabsList>
-              <UI.TabsTrigger value="hoy">Hoy · 7</UI.TabsTrigger>
-              <UI.TabsTrigger value="esp">Esperadas · 4</UI.TabsTrigger>
-            </UI.TabsList>
-          </UI.Tabs>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <Header onBack={onBack} title="Recepciones" />
+      <Body gap={8}>
+        <div style={{ maxWidth: wide ? 360 : undefined }}>
+          <Segmented
+            label="Recepciones"
+            value={tab}
+            onChange={onTab}
+            options={[
+              { value: 'hoy', label: 'Hoy', count: RECEPCIONES_HOY.length, icon: <IconRecepciones size={20} /> },
+              { value: 'esp', label: 'Esperadas', count: RECEPCIONES_ESPERADAS.length, icon: <IconConductor size={20} /> },
+            ]}
+          />
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {items.map((it) => (
-            <UI.Item key={it.title + it.time} variant="outline">
-              <UI.ItemMedia>
-                <div
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: it.iconBg,
-                    color: it.iconFg,
-                    font: '600 13px var(--font-mono)',
-                  }}
-                >
-                  {it.initials}
-                </div>
-              </UI.ItemMedia>
-              <UI.ItemContent>
-                <UI.ItemTitle>{it.title}</UI.ItemTitle>
-                <UI.ItemDescription>{it.sub}</UI.ItemDescription>
-              </UI.ItemContent>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                <UI.Badge variant={it.badgeVariant}>{it.tag}</UI.Badge>
-                <div style={{ font: '400 11px var(--font-mono)', color: 'var(--muted-foreground)' }}>{it.time}</div>
-              </div>
-            </UI.Item>
-          ))}
-        </div>
-      </div>
-      <div style={{ padding: '10px 16px 16px', borderTop: '1px solid var(--border)', flexShrink: 0 }}>
-        <div
-          onClick={onScan}
-          className="tap-soft"
-          style={{
-            height: 52,
-            borderRadius: 16,
-            background: 'var(--primary)',
-            color: 'var(--primary-foreground)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 9,
-            font: '600 14.5px var(--font-sans)',
-            cursor: 'pointer',
-          }}
-        >
-          <IconCameraSmall />
-          Escanear un albarán
-        </div>
-      </div>
+        {wide ? (
+          <Tabla items={items} conAlbaran={tab === 'hoy'} />
+        ) : (
+          <div>
+            {items.map((r, i) => (
+              <ListRow
+                key={r.proveedor + r.hora}
+                title={r.proveedor}
+                sub={r.albaran ? `${r.albaran} · ${r.detalle}` : r.detalle}
+                right={
+                  <Estado tono={r.tono} meta={r.hora}>
+                    {r.estado}
+                  </Estado>
+                }
+                last={i === items.length - 1}
+              />
+            ))}
+          </div>
+        )}
+      </Body>
+      {!wide && (
+        <Footer>
+          <Button onClick={onScan} icon={<IconRecepcionar size={22} />} style={{ flex: 1 }}>
+            Escanear un albarán
+          </Button>
+        </Footer>
+      )}
     </div>
   );
 }

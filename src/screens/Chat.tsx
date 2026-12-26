@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import UI from '../ds';
 import AIInputBar from '../components/AIInputBar';
-import { IconBack } from '../components/icons';
+import Header from '../components/Header';
+import { RADIUS } from '../components/ui';
 import type { Usuario } from '../services/auth';
 import type { AssistantTurn } from '../services/reception';
 
@@ -30,43 +31,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 6,
-          padding: '8px 10px',
-          borderBottom: '1px solid var(--border)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-          <div
-            onClick={onBack}
-            className="tap-ghost"
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: 'var(--foreground)',
-              flexShrink: 0,
-            }}
-          >
-            <IconBack />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <div style={{ font: '600 16px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>Asistente Alba</div>
-            <div style={{ font: '400 11.5px/1.1 var(--font-sans)', color: 'var(--muted-foreground)' }}>
-              Ve tu albarán en curso; el resto son datos de ejemplo
-            </div>
-          </div>
-        </div>
-      </div>
+      <Header onBack={onBack} title="Asistente Alba" sub="Ve tu albarán en curso; el resto son datos de ejemplo" />
 
       <div
         className="no-shrink"
@@ -88,16 +53,16 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
                 style={{
                   maxWidth: '85%',
                   padding: '11px 13px',
-                  borderRadius: 16,
+                  borderRadius: RADIUS,
                   background: mine ? 'var(--primary)' : 'var(--card)',
                   color: mine ? 'var(--primary-foreground)' : 'var(--foreground)',
                   border: `1px solid ${mine ? 'var(--primary)' : 'var(--border)'}`,
-                  font: '400 13.5px/1.45 var(--font-sans)',
+                  font: '400 15px/1.45 var(--font-sans)',
                   textWrap: 'pretty',
                 }}
               >
                 {m.sample && (
-                  <div style={{ font: '600 12px/1.3 var(--font-sans)', color: 'var(--destructive)', marginBottom: 6 }}>
+                  <div style={{ font: '600 13px/1.3 var(--font-sans)', color: 'var(--destructive)', marginBottom: 6 }}>
                     Sin conexión con la IA · respuesta de ejemplo
                   </div>
                 )}
@@ -113,7 +78,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
               alignItems: 'center',
               gap: 8,
               color: 'var(--muted-foreground)',
-              font: '400 12.5px/1 var(--font-sans)',
+              font: '400 13px/1 var(--font-sans)',
             }}
           >
             <UI.Spinner />

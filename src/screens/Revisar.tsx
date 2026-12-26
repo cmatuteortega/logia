@@ -1,108 +1,57 @@
-import type { ReactNode } from 'react';
-import UI from '../ds';
 import Header from '../components/Header';
-import { IconBox, IconTimer } from '../components/icons';
+import { IconCaducidades, IconCantidades } from '../components/icons';
+import { Body, Estado, ListRow, Segmented, TONO } from '../components/ui';
+import { REV_CADUCIDADES, REV_CANTIDADES, SIN_REVISAR } from '../data/fixtures';
 
-function ReviewCard({
-  onClick,
-  icon,
-  badge,
-  badgeVariant,
-  title,
-  desc,
-}: {
-  onClick: () => void;
-  icon: ReactNode;
-  badge: string;
-  badgeVariant: 'destructive' | 'secondary';
-  title: string;
-  desc: string;
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className="tap-card"
-      style={{
-        flex: 1,
-        borderRadius: 20,
-        border: '1px solid var(--border)',
-        background: 'var(--card)',
-        color: 'var(--foreground)',
-        padding: 20,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        cursor: 'pointer',
-        minHeight: 0,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        <div
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 14,
-            background: 'oklch(0 0 0 / .07)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'inherit',
-            flexShrink: 0,
-          }}
-        >
-          {icon}
-        </div>
-        <UI.Badge variant={badgeVariant}>{badge}</UI.Badge>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <div style={{ font: '600 22px/1.1 var(--font-heading)', color: 'inherit' }}>{title}</div>
-        <div style={{ font: '400 13px/1.4 var(--font-sans)', color: 'inherit', opacity: 0.68 }}>{desc}</div>
-      </div>
-    </div>
-  );
-}
+export type RevKind = 'cant' | 'cad';
 
 export default function Revisar({
+  kind,
+  onKind,
   onBack,
-  onCantidades,
-  onCaducidades,
 }: {
+  kind: RevKind;
+  onKind: (k: RevKind) => void;
   onBack: () => void;
-  onCantidades: () => void;
-  onCaducidades: () => void;
 }) {
+  const items = kind === 'cad' ? REV_CADUCIDADES : REV_CANTIDADES;
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={onBack} title="Revisar" titleSize={18} />
-      <div
-        style={{
-          padding: '6px 16px 0',
-          font: '400 13px/1.5 var(--font-sans)',
-          color: 'var(--muted-foreground)',
-          textWrap: 'pretty',
-          flexShrink: 0,
-        }}
-      >
-        ¿Qué quieres repasar? Las dos colas salen de lo escaneado hoy en este muelle.
-      </div>
-      <div style={{ flex: 1, minHeight: 0, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <ReviewCard
-          onClick={onCantidades}
-          icon={<IconBox />}
-          badge="2 sin revisar"
-          badgeVariant="destructive"
-          title="Cantidades"
-          desc="Diferencias entre el albarán y lo contado."
+      <Header onBack={onBack} title="Revisar" />
+      <Body gap={8}>
+        <Segmented
+          label="Qué revisar"
+          value={kind}
+          onChange={onKind}
+          options={[
+            { value: 'cant', label: 'Cantidades', count: SIN_REVISAR, icon: <IconCantidades size={20} /> },
+            { value: 'cad', label: 'Caducidades', count: REV_CADUCIDADES.length, icon: <IconCaducidades size={20} /> },
+          ]}
         />
-        <ReviewCard
-          onClick={onCaducidades}
-          icon={<IconTimer />}
-          badge="3 próximas"
-          badgeVariant="secondary"
-          title="Caducidades"
-          desc="Lotes cortos leídos de las etiquetas."
-        />
-      </div>
+        <div>
+          {items.map((r, i) => (
+            <ListRow
+              key={r.producto + r.albaran}
+              lead={
+                <span style={{ width: 42, flexShrink: 0, font: '600 18px/1.2 var(--font-mono)', color: TONO[r.tono] }}>
+                  {r.marca}
+                </span>
+              }
+              title={r.producto}
+              sub={
+                <>
+                  {r.detalle}
+                  <br />
+                  {r.albaran}
+                </>
+              }
+              right={<Estado tono={r.tono}>{r.estado}</Estado>}
+              last={i === items.length - 1}
+            />
+          ))}
+        </div>
+      </Body>
     </div>
   );
 }

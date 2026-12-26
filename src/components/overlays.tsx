@@ -1,7 +1,11 @@
 import UI from '../ds';
-import { IconDoorArrow, IconToastCheck } from './icons';
+import { IconCheck, IconLogout } from './icons';
+import { Button, LinkButton, ListRow, RADIUS } from './ui';
 import type { Usuario } from '../services/auth';
 import { NOTIFS, NOTIFS_SYNC } from '../data/fixtures';
+
+/** Width of the side menu in the wide layout. */
+export const MENU_WIDTH = 380;
 
 const SCRIM = {
   position: 'absolute' as const,
@@ -10,73 +14,68 @@ const SCRIM = {
   zIndex: 40,
 };
 
-export function NotifSheet({ showSync, onClose }: { showSync: boolean; onClose: () => void }) {
+const MENU_ROW = {
+  width: '100%',
+  height: 48,
+  display: 'flex',
+  alignItems: 'center',
+  padding: '0 12px',
+  border: 0,
+  borderRadius: 8,
+  background: 'transparent',
+  font: '500 15px var(--font-sans)',
+  color: 'var(--foreground)',
+  cursor: 'pointer',
+};
+
+export function NotifSheet({ showSync, wide, onClose }: { showSync: boolean; wide: boolean; onClose: () => void }) {
   const notifs = showSync ? [NOTIFS_SYNC, ...NOTIFS] : NOTIFS;
   return (
-    <div onClick={onClose} style={{ ...SCRIM, display: 'flex', alignItems: 'flex-end' }}>
+    <div
+      onClick={onClose}
+      style={{
+        ...SCRIM,
+        display: 'flex',
+        justifyContent: wide ? 'flex-start' : 'center',
+        alignItems: wide ? 'flex-start' : 'flex-end',
+        padding: wide ? 16 : 0,
+      }}
+    >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
+          maxWidth: wide ? 440 : 720,
+          maxHeight: '100%',
+          overflowY: 'auto',
           background: 'var(--card)',
-          borderRadius: '24px 24px 0 0',
-          padding: '14px 16px 22px',
+          borderRadius: wide ? RADIUS : `${RADIUS}px ${RADIUS}px 0 0`,
+          padding: '8px 16px 16px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 12,
           animation: 'up .22s ease-out',
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ width: 40, height: 4, borderRadius: 2, background: 'var(--border)', alignSelf: 'center' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ font: '600 19px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>Notificaciones</div>
-          <div
-            onClick={onClose}
-            style={{
-              height: 44,
-              display: 'flex',
-              alignItems: 'center',
-              padding: '0 6px',
-              font: '500 12.5px var(--font-sans)',
-              color: 'var(--primary)',
-              cursor: 'pointer',
-            }}
-          >
-            Marcar leídas
-          </div>
+          <div style={{ font: '600 18px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>Notificaciones</div>
+          <LinkButton onClick={onClose}>Marcar leídas</LinkButton>
         </div>
-        {notifs.map((n) => (
-          <UI.Item key={n.title} variant="muted">
-            <UI.ItemMedia>
-              <div style={{ width: 9, height: 9, borderRadius: 5, background: n.dot }} />
-            </UI.ItemMedia>
-            <UI.ItemContent>
-              <UI.ItemTitle>{n.title}</UI.ItemTitle>
-              <UI.ItemDescription>{n.body}</UI.ItemDescription>
-            </UI.ItemContent>
-            <div style={{ font: '400 11px var(--font-mono)', color: 'var(--muted-foreground)', whiteSpace: 'nowrap' }}>
-              {n.time}
-            </div>
-          </UI.Item>
+        {notifs.map((n, i) => (
+          <ListRow
+            key={n.title}
+            lead={<span style={{ width: 8, height: 8, borderRadius: 4, background: n.dot, flexShrink: 0 }} />}
+            title={n.title}
+            sub={n.body}
+            right={
+              <span style={{ font: '400 13px/1.2 var(--font-mono)', color: 'var(--muted-foreground)' }}>{n.time}</span>
+            }
+            last={i === notifs.length - 1}
+          />
         ))}
-        <div
-          onClick={onClose}
-          style={{
-            height: 52,
-            borderRadius: 16,
-            background: 'var(--secondary)',
-            color: 'var(--secondary-foreground)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            font: '600 14.5px var(--font-sans)',
-            cursor: 'pointer',
-            marginTop: 2,
-          }}
-        >
+        <Button onClick={onClose} variant="secondary" style={{ marginTop: 10, flexShrink: 0 }}>
           Cerrar
-        </div>
+        </Button>
       </div>
     </div>
   );
@@ -84,11 +83,13 @@ export function NotifSheet({ showSync, onClose }: { showSync: boolean; onClose: 
 
 export function MenuSheet({
   usuario,
+  wide,
   onClose,
   onLogout,
   pending,
 }: {
   usuario: Usuario;
+  wide: boolean;
   onClose: () => void;
   onLogout: () => void;
   pending: number;
@@ -96,15 +97,18 @@ export function MenuSheet({
   return (
     <div
       onClick={onClose}
-      style={{ ...SCRIM, padding: '14px 16px', display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' }}
+      style={{ ...SCRIM, padding: '62px 16px', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}
     >
+      {/* Follows the account button: right edge of the menu, or of the centred column. */}
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 256,
+          width: 272,
+          marginLeft: wide ? MENU_WIDTH - 272 - 32 : 'auto',
+          marginRight: wide ? 'auto' : 'max(0px, calc((100% - 688px) / 2))',
           background: 'var(--popover)',
           border: '1px solid var(--border)',
-          borderRadius: 18,
+          borderRadius: RADIUS,
           padding: 8,
           display: 'flex',
           flexDirection: 'column',
@@ -114,65 +118,49 @@ export function MenuSheet({
         }}
       >
         <div style={{ padding: '10px 12px 8px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <div style={{ font: '600 14.5px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>{usuario.nombre}</div>
-          <div style={{ font: '400 12px/1.2 var(--font-sans)', color: 'var(--muted-foreground)' }}>
+          <div style={{ font: '600 15px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>{usuario.nombre}</div>
+          <div style={{ font: '400 13px/1.2 var(--font-sans)', color: 'var(--muted-foreground)' }}>
             {usuario.rol} · {usuario.muelle}
           </div>
         </div>
         <UI.Separator />
-        <div
+        <button
+          type="button"
           onClick={onClose}
-          className="menu-row"
+          className="press-ghost"
           style={{
-            height: 48,
-            display: 'flex',
-            alignItems: 'center',
-            padding: '0 12px',
-            borderRadius: 12,
-            font: '500 14px var(--font-sans)',
-            color: 'var(--foreground)',
-            cursor: 'pointer',
+            ...MENU_ROW,
           }}
         >
           Cambiar de muelle
-        </div>
-        <div
+        </button>
+        <button
+          type="button"
           onClick={onClose}
-          className="menu-row"
+          className="press-ghost"
           style={{
-            height: 48,
-            display: 'flex',
-            alignItems: 'center',
+            ...MENU_ROW,
             justifyContent: 'space-between',
-            padding: '0 12px',
-            borderRadius: 12,
-            font: '500 14px var(--font-sans)',
-            color: 'var(--foreground)',
-            cursor: 'pointer',
           }}
         >
           Cola de sincronización
           <UI.Badge variant="secondary">{pending}</UI.Badge>
-        </div>
+        </button>
         <UI.Separator />
-        <div
+        <button
+          type="button"
           onClick={onLogout}
-          className="menu-row-danger"
+          className="press-ghost"
           style={{
-            height: 48,
-            display: 'flex',
-            alignItems: 'center',
+            ...MENU_ROW,
             gap: 10,
-            padding: '0 12px',
-            borderRadius: 12,
-            font: '600 14px var(--font-sans)',
+            font: '600 15px var(--font-sans)',
             color: 'var(--destructive)',
-            cursor: 'pointer',
           }}
         >
-          <IconDoorArrow size={18} strokeWidth={2} />
+          <IconLogout size={20} />
           Cerrar sesión
-        </div>
+        </button>
       </div>
     </div>
   );
@@ -181,8 +169,11 @@ export function MenuSheet({
 export function Toast({ message }: { message: string }) {
   return (
     <div
+      role="status"
       style={{
         position: 'absolute',
+        maxWidth: 480,
+        margin: '0 auto',
         left: 16,
         right: 16,
         bottom: 18,
@@ -191,16 +182,16 @@ export function Toast({ message }: { message: string }) {
         alignItems: 'center',
         gap: 10,
         padding: 14,
-        borderRadius: 16,
+        borderRadius: RADIUS,
         background: 'var(--foreground)',
         color: 'var(--background)',
         animation: 'up .22s ease-out',
       }}
     >
       <div style={{ color: 'var(--chart-1)', flexShrink: 0, display: 'flex' }}>
-        <IconToastCheck />
+        <IconCheck size={20} strokeWidth={2.25} />
       </div>
-      <div style={{ flex: 1, font: '500 13.5px/1.35 var(--font-sans)' }}>{message}</div>
+      <div style={{ flex: 1, font: '500 14px/1.35 var(--font-sans)' }}>{message}</div>
     </div>
   );
 }

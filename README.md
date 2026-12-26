@@ -19,8 +19,8 @@ cp .env.example .env.local   # add your Gemini key
 npm run dev
 ```
 
-Open http://localhost:5173. Under a 520px viewport the app fills the screen; above
-that it renders inside the 412×892 Android frame from the prototype.
+Open http://localhost:5173. The app fills the window; from 900px wide the menu stays on
+the left and the current screen opens next to it.
 
 The camera needs a secure context — `localhost` works, but testing on a phone over
 LAN needs HTTPS. Without camera permission the viewfinder falls back to a placeholder
@@ -73,7 +73,7 @@ scan and chat against the deployed function.
 | Path | What |
 |---|---|
 | `src/screens/` | one file per screen of the design |
-| `src/components/` | device frame, AI input bar, steppers, overlays, icons |
+| `src/components/` | shell, shared UI pieces (`ui.tsx`), AI input bar, steppers, overlays, icons (Lucide) |
 | `src/services/` | Gemini calls and the write seams |
 | `src/data/fixtures.ts` | offline fallback data, verbatim from the prototype |
 | `server/gemini.ts` | request forwarder shared by dev proxy and deployed function |

@@ -1,5 +1,6 @@
 import { useCamera } from '../hooks/useCamera';
-import { IconBack, IconClock, IconTorch } from '../components/icons';
+import { IconBack, IconRecepciones, IconTorch } from '../components/icons';
+import { Button, IconButton, RADIUS } from '../components/ui';
 
 export type CamMode = 'albaran' | 'etiqueta' | 'rotura-ean' | 'rotura-albaran';
 
@@ -55,202 +56,166 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
       <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: '#14100c' }}>
         <div
           style={{
+            flex: 1,
+            minHeight: 0,
+            width: '100%',
+            maxWidth: 640,
+            margin: '0 auto',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '8px 10px',
-            flexShrink: 0,
+            flexDirection: 'column',
           }}
         >
           <div
-            onClick={onBack}
             style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: '#fff',
+              justifyContent: 'space-between',
+              padding: '4px',
+              flexShrink: 0,
             }}
           >
-            <IconBack />
+            <IconButton onClick={onBack} label="Volver" color="#fff" className="press">
+              <IconBack />
+            </IconButton>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
+              <div style={{ font: '600 18px/1.15 var(--font-heading)', color: '#fff' }}>{title}</div>
+              <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'rgba(255,255,255,.7)' }}>{subtitle}</div>
+            </div>
+            <IconButton onClick={onHistory} label="Recepciones de hoy" color="#fff" className="press">
+              <IconRecepciones />
+            </IconButton>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
-            <div style={{ font: '600 15px/1 var(--font-heading)', color: '#fff' }}>{title}</div>
-            <div style={{ font: '400 11.5px/1 var(--font-sans)', color: 'rgba(255,255,255,.55)' }}>{subtitle}</div>
-          </div>
+
+          <div style={{ height: 8, flexShrink: 0 }} />
+
           <div
-            onClick={onHistory}
-            className="tap"
             style={{
+              flex: 1,
+              minHeight: 0,
               position: 'relative',
-              width: 48,
-              height: 48,
-              borderRadius: 14,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: '#fff',
+              margin: '0 12px',
+              borderRadius: RADIUS,
+              overflow: 'hidden',
+              background: '#221c15',
             }}
           >
-            <IconClock />
+            <video
+              ref={cam.videoRef}
+              playsInline
+              muted
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: cam.ready ? 'block' : 'none',
+              }}
+            />
+            {!cam.ready && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <div
+                  style={{ font: '400 14px/1.5 var(--font-sans)', color: 'rgba(255,255,255,.6)', textAlign: 'center' }}
+                >
+                  Sin imagen de cámara
+                </div>
+              </div>
+            )}
             <div
               style={{
                 position: 'absolute',
-                top: 6,
-                right: 6,
-                width: 8,
-                height: 8,
-                borderRadius: 4,
-                background: 'var(--destructive)',
+                left: '8%',
+                right: '8%',
+                top: frame.top,
+                bottom: frame.bottom,
+                borderRadius: 12,
+                boxShadow: '0 0 0 9999px rgba(0,0,0,.36)',
               }}
             />
-          </div>
-        </div>
-
-        <div style={{ height: 8, flexShrink: 0 }} />
-
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            position: 'relative',
-            margin: '0 12px',
-            borderRadius: 20,
-            overflow: 'hidden',
-            background: '#221c15',
-          }}
-        >
-          <video
-            ref={cam.videoRef}
-            playsInline
-            muted
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              display: cam.ready ? 'block' : 'none',
-            }}
-          />
-          {!cam.ready && (
-            <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ font: '500 12px/1.5 var(--font-mono)', color: 'rgba(255,255,255,.26)', textAlign: 'center' }}>
-                VISTA DE CÁMARA
-                <br />
-                (placeholder)
-              </div>
-            </div>
-          )}
-          <div
-            style={{
-              position: 'absolute',
-              left: '8%',
-              right: '8%',
-              top: frame.top,
-              bottom: frame.bottom,
-              borderRadius: 12,
-              boxShadow: '0 0 0 9999px rgba(0,0,0,.36)',
-            }}
-          />
-          <div style={corner('top', 'left', frame)} />
-          <div style={corner('top', 'right', frame)} />
-          <div style={corner('bottom', 'left', frame)} />
-          <div style={corner('bottom', 'right', frame)} />
-          <div
-            style={{
-              position: 'absolute',
-              left: '8%',
-              right: '8%',
-              height: 2,
-              background: 'linear-gradient(90deg,transparent,var(--chart-1),transparent)',
-              animation: 'scanline 2.6s ease-in-out infinite alternate',
-            }}
-          />
-          <div
-            onClick={cam.toggleTorch}
-            className="tap"
-            style={{
-              position: 'absolute',
-              top: 12,
-              right: 12,
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              background: 'rgba(0,0,0,.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: cam.torch ? 'var(--chart-1)' : 'rgba(255,255,255,.55)',
-            }}
-          >
-            <IconTorch />
-          </div>
-          <div style={{ position: 'absolute', left: 16, right: 16, bottom: 14, display: 'flex', justifyContent: 'center' }}>
+            <div style={corner('top', 'left', frame)} />
+            <div style={corner('top', 'right', frame)} />
+            <div style={corner('bottom', 'left', frame)} />
+            <div style={corner('bottom', 'right', frame)} />
             <div
               style={{
-                maxWidth: '100%',
-                padding: '9px 14px',
-                borderRadius: 12,
-                background: 'rgba(0,0,0,.62)',
-                font: '500 13px/1.35 var(--font-sans)',
-                color: '#fff',
-                textAlign: 'center',
+                position: 'absolute',
+                left: '8%',
+                right: '8%',
+                height: 2,
+                background: 'linear-gradient(90deg,transparent,var(--chart-1),transparent)',
+                animation: 'scanline 2.6s ease-in-out infinite alternate',
+              }}
+            />
+            <IconButton
+              onClick={cam.toggleTorch}
+              label="Linterna"
+              pressed={cam.torch}
+              color={cam.torch ? 'var(--chart-1)' : '#fff'}
+              className="press"
+              style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,.5)' }}
+            >
+              <IconTorch size={22} />
+            </IconButton>
+            <div
+              style={{
+                position: 'absolute',
+                left: 16,
+                right: 16,
+                bottom: 14,
+                display: 'flex',
+                justifyContent: 'center',
               }}
             >
-              {GUIDES[mode]}
+              <div
+                style={{
+                  maxWidth: '100%',
+                  padding: '9px 14px',
+                  borderRadius: 12,
+                  background: 'rgba(0,0,0,.62)',
+                  font: '500 14px/1.35 var(--font-sans)',
+                  color: '#fff',
+                  textAlign: 'center',
+                }}
+              >
+                {GUIDES[mode]}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 30,
-            padding: '14px 22px 16px',
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ width: 64 }} />
           <div
-            onClick={() => onShoot(cam.capture())}
-            className="tap"
             style={{
-              width: 82,
-              height: 82,
-              borderRadius: 41,
-              border: '4px solid rgba(255,255,255,.85)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer',
-              boxSizing: 'border-box',
+              gap: 24,
+              padding: '14px 22px 16px',
+              flexShrink: 0,
             }}
           >
-            <div style={{ width: 64, height: 64, borderRadius: 32, background: '#fff' }} />
-          </div>
-          <div
-            onClick={() => onShoot(null)}
-            style={{
-              width: 64,
-              height: 48,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              borderRadius: 12,
-              font: '500 12.5px var(--font-sans)',
-              color: 'rgba(255,255,255,.7)',
-              cursor: 'pointer',
-            }}
-          >
-            Manual
+            <div style={{ width: 84 }} />
+            <IconButton
+              onClick={() => onShoot(cam.capture())}
+              label="Hacer foto"
+              className="press"
+              style={{ width: 82, height: 82, borderRadius: 41, border: '4px solid rgba(255,255,255,.85)' }}
+            >
+              <div style={{ width: 64, height: 64, borderRadius: 32, background: '#fff', flexShrink: 0 }} />
+            </IconButton>
+            <Button
+              onClick={() => onShoot(null)}
+              variant="onDark"
+              style={{ width: 84, height: 48, padding: 0, fontSize: 14 }}
+            >
+              Manual
+            </Button>
           </div>
         </div>
       </div>
@@ -279,15 +244,15 @@ export default function Camera({ mode, title, subtitle, analyzing, onBack, onHis
               animation: 'spin .9s linear infinite',
             }}
           />
-          <div style={{ font: '600 17px/1.3 var(--font-heading)', color: '#fff', textAlign: 'center' }}>
+          <div style={{ font: '600 18px/1.3 var(--font-heading)', color: '#fff', textAlign: 'center' }}>
             {analyzingTitle}
           </div>
           <div
             style={{
-              font: '400 13px/1.45 var(--font-sans)',
-              color: 'rgba(255,255,255,.6)',
+              font: '400 14px/1.45 var(--font-sans)',
+              color: 'rgba(255,255,255,.75)',
               textAlign: 'center',
-              maxWidth: 250,
+              maxWidth: 280,
             }}
           >
             {analyzingBody}

@@ -1,16 +1,7 @@
-const btn = (size: number, radius: number, font: number) => ({
-  width: size,
-  height: size,
-  borderRadius: radius,
-  background: 'var(--secondary)',
-  color: 'var(--secondary-foreground)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  font: `400 ${font}px/1 var(--font-sans)`,
-  cursor: 'pointer',
-  flexShrink: 0,
-});
+import { IconMas, IconMenos } from './icons';
+import { IconButton, RADIUS } from './ui';
+
+const BTN = { width: 52, height: 52, background: 'var(--secondary)' };
 
 type RowProps = {
   label: string;
@@ -18,51 +9,38 @@ type RowProps = {
   value: number;
   onDec: () => void;
   onInc: () => void;
-  borderColor?: string;
+  alert?: boolean;
 };
 
-export function StepperRow({ label, hint, value, onDec, onInc, borderColor = 'var(--border)' }: RowProps) {
+export function StepperRow({ label, hint, value, onDec, onInc, alert }: RowProps) {
   return (
     <div
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: 12,
-        padding: 12,
-        border: `1px solid ${borderColor}`,
-        borderRadius: 16,
+        gap: 8,
+        padding: '11px 11px 11px 16px',
+        border: `1px solid ${alert ? 'var(--destructive)' : 'var(--border)'}`,
+        borderRadius: RADIUS,
         background: 'var(--card)',
       }}
     >
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <div style={{ font: '600 15px/1.1 var(--font-sans)', color: 'var(--foreground)' }}>{label}</div>
-        <div style={{ font: '400 11.5px/1.1 var(--font-sans)', color: 'var(--muted-foreground)' }}>{hint}</div>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div style={{ font: '600 15px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>{label}</div>
+        <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>{hint}</div>
       </div>
-      <div onClick={onDec} className="tap" style={btn(56, 16, 28)}>
-        −
-      </div>
-      <div style={{ minWidth: 48, textAlign: 'center', font: '600 26px/1 var(--font-mono)', color: 'var(--foreground)' }}>
+      <IconButton onClick={onDec} label={`Quitar · ${label}`} className="press" style={BTN}>
+        <IconMenos />
+      </IconButton>
+      <div
+        aria-live="polite"
+        style={{ minWidth: 48, textAlign: 'center', font: '600 24px/1 var(--font-mono)', color: 'var(--foreground)' }}
+      >
         {value}
       </div>
-      <div onClick={onInc} className="tap" style={btn(56, 16, 28)}>
-        +
-      </div>
-    </div>
-  );
-}
-
-export function StepperLarge({ value, onDec, onInc }: { value: number; onDec: () => void; onInc: () => void }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 22 }}>
-      <div onClick={onDec} className="tap" style={btn(64, 20, 32)}>
-        −
-      </div>
-      <div style={{ minWidth: 56, textAlign: 'center', font: '600 34px/1 var(--font-mono)', color: 'var(--foreground)' }}>
-        {value}
-      </div>
-      <div onClick={onInc} className="tap" style={btn(64, 20, 32)}>
-        +
-      </div>
+      <IconButton onClick={onInc} label={`Añadir · ${label}`} className="press" style={BTN}>
+        <IconMas />
+      </IconButton>
     </div>
   );
 }

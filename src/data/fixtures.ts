@@ -62,33 +62,38 @@ export const NOTIFS = [
   { title: 'Rotura pendiente de aprobación', body: 'ALB-2026-12441 · esperando al responsable', time: '09:58', dot: 'var(--muted-foreground)' },
 ];
 
-type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
+export type Tono = 'activo' | 'alerta' | 'neutro' | 'apagado';
 
-export const RECEPCIONES_HOY = [
-  { initials: 'FB', title: 'Frutas Beltrán', sub: 'ALB-2026-12480 · 5 líneas', tag: 'En curso', time: '12:31', iconBg: 'var(--primary)', iconFg: 'var(--primary-foreground)', badgeVariant: 'default' as BadgeVariant },
-  { initials: 'HS', title: 'Hortalizas del Sur', sub: 'ALB-2026-12471 · 12 líneas', tag: 'Discrepancia', time: '11:47', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'destructive' as BadgeVariant },
-  { initials: 'LC', title: 'Lácteos Coval', sub: 'ALB-2026-12468 · 4 líneas', tag: 'Cerrado', time: '10:12', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'secondary' as BadgeVariant },
-  { initials: 'PN', title: 'Pescados Nores', sub: 'ALB-2026-12463 · 2 líneas', tag: 'Rotura', time: '09:40', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'destructive' as BadgeVariant },
-  { initials: 'CB', title: 'Congelados Brea', sub: 'ALB-2026-12455 · 9 líneas', tag: 'Cerrado', time: '08:15', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'secondary' as BadgeVariant },
+export type Recepcion = { proveedor: string; albaran?: string; detalle: string; estado: string; tono: Tono; hora: string };
+
+export const RECEPCIONES_HOY: Recepcion[] = [
+  { proveedor: 'Frutas Beltrán', albaran: 'ALB-2026-12480', detalle: '5 líneas', estado: 'En curso', tono: 'activo', hora: '12:31' },
+  { proveedor: 'Hortalizas del Sur', albaran: 'ALB-2026-12471', detalle: '12 líneas', estado: 'Discrepancia', tono: 'alerta', hora: '11:47' },
+  { proveedor: 'Lácteos Coval', albaran: 'ALB-2026-12468', detalle: '4 líneas', estado: 'Cerrado', tono: 'apagado', hora: '10:12' },
+  { proveedor: 'Pescados Nores', albaran: 'ALB-2026-12463', detalle: '2 líneas', estado: 'Rotura', tono: 'alerta', hora: '09:40' },
+  { proveedor: 'Congelados Brea', albaran: 'ALB-2026-12455', detalle: '9 líneas', estado: 'Cerrado', tono: 'apagado', hora: '08:15' },
 ];
 
-export const RECEPCIONES_ESPERADAS = [
-  { initials: 'VG', title: 'Verduras Gandía', sub: 'Lunes y jueves · 8 líneas habituales', tag: 'Esperada', time: '~14:00', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'outline' as BadgeVariant },
-  { initials: 'PA', title: 'Panadería Alba', sub: 'Diario · 3 líneas habituales', tag: 'Esperada', time: '~15:30', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'outline' as BadgeVariant },
-  { initials: 'FB', title: 'Frutas Beltrán', sub: '2º reparto · 6 de las últimas 8 semanas', tag: 'Probable', time: '~17:00', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'secondary' as BadgeVariant },
-  { initials: 'LC', title: 'Lácteos Coval', sub: 'Viernes · 4 líneas habituales', tag: 'Probable', time: '~18:15', iconBg: 'var(--muted)', iconFg: 'var(--foreground)', badgeVariant: 'secondary' as BadgeVariant },
+export const RECEPCIONES_ESPERADAS: Recepcion[] = [
+  { proveedor: 'Verduras Gandía', detalle: 'Lunes y jueves · 8 líneas habituales', estado: 'Esperada', tono: 'neutro', hora: '~14:00' },
+  { proveedor: 'Panadería Alba', detalle: 'Diario · 3 líneas habituales', estado: 'Esperada', tono: 'neutro', hora: '~15:30' },
+  { proveedor: 'Frutas Beltrán', detalle: '2º reparto · 6 de las últimas 8 semanas', estado: 'Probable', tono: 'apagado', hora: '~17:00' },
+  { proveedor: 'Lácteos Coval', detalle: 'Viernes · 4 líneas habituales', estado: 'Probable', tono: 'apagado', hora: '~18:15' },
 ];
 
-const DANGER_BG = 'oklch(0.577 0.245 27.325 / .12)';
+export type Revision = { marca: string; producto: string; detalle: string; albaran: string; estado: string; tono: Tono };
 
-export const REV_CANTIDADES = [
-  { mark: '−2', title: 'Aguacate Hass cal. 16', sub: 'ALB-2026-12471 · Hortalizas del Sur · 22 de 24', tag: 'Sin revisar', badgeVariant: 'destructive' as BadgeVariant, iconBg: DANGER_BG, iconFg: 'var(--destructive)' },
-  { mark: '−1', title: 'Lima ácida 5 kg', sub: 'ALB-2026-12463 · Pescados Nores · 5 de 6', tag: 'Sin revisar', badgeVariant: 'destructive' as BadgeVariant, iconBg: DANGER_BG, iconFg: 'var(--destructive)' },
-  { mark: '+3', title: 'Naranja Navelina 8 kg', sub: 'ALB-2026-12455 · Congelados Brea · 33 de 30', tag: 'Aceptada', badgeVariant: 'secondary' as BadgeVariant, iconBg: 'var(--muted)', iconFg: 'var(--foreground)' },
+export const REV_CANTIDADES: Revision[] = [
+  { marca: '−2', producto: 'Aguacate Hass cal. 16', detalle: 'Hortalizas del Sur · 22 de 24', albaran: 'ALB-2026-12471', estado: 'Sin revisar', tono: 'alerta' },
+  { marca: '−1', producto: 'Lima ácida 5 kg', detalle: 'Pescados Nores · 5 de 6', albaran: 'ALB-2026-12463', estado: 'Sin revisar', tono: 'alerta' },
+  { marca: '+3', producto: 'Naranja Navelina 8 kg', detalle: 'Congelados Brea · 33 de 30', albaran: 'ALB-2026-12455', estado: 'Aceptada', tono: 'apagado' },
 ];
 
-export const REV_CADUCIDADES = [
-  { mark: '4d', title: 'Mango Kent · L-2258', sub: 'ALB-2026-12480 · cad. 09/08/26 · 12 cajas', tag: 'Corta', badgeVariant: 'destructive' as BadgeVariant, iconBg: DANGER_BG, iconFg: 'var(--destructive)' },
-  { mark: '6d', title: 'Plátano Canario IGP · L-2251', sub: 'ALB-2026-12480 · cad. 05/08/26 · 18 cajas', tag: 'Corta', badgeVariant: 'destructive' as BadgeVariant, iconBg: DANGER_BG, iconFg: 'var(--destructive)' },
-  { mark: '13d', title: 'Aguacate Hass cal. 16 · L-2260', sub: 'ALB-2026-12480 · cad. 12/08/26 · 24 cajas', tag: 'Vigilar', badgeVariant: 'secondary' as BadgeVariant, iconBg: 'var(--muted)', iconFg: 'var(--foreground)' },
+export const REV_CADUCIDADES: Revision[] = [
+  { marca: '4d', producto: 'Mango Kent', detalle: 'L-2258 · cad. 09/08/26 · 12 cajas', albaran: 'ALB-2026-12480', estado: 'Corta', tono: 'alerta' },
+  { marca: '6d', producto: 'Plátano Canario IGP', detalle: 'L-2251 · cad. 05/08/26 · 18 cajas', albaran: 'ALB-2026-12480', estado: 'Corta', tono: 'alerta' },
+  { marca: '13d', producto: 'Aguacate Hass cal. 16', detalle: 'L-2260 · cad. 12/08/26 · 24 cajas', albaran: 'ALB-2026-12480', estado: 'Vigilar', tono: 'apagado' },
 ];
+
+/** Quantity differences nobody has settled yet; the menu and the tab show the same number. */
+export const SIN_REVISAR = REV_CANTIDADES.filter((r) => r.tono === 'alerta').length;
