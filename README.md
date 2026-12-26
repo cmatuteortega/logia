@@ -75,7 +75,10 @@ scan and chat against the deployed function.
 | `src/screens/` | one file per screen of the design |
 | `src/components/` | shell, shared UI pieces (`ui.tsx`), AI input bar, steppers, overlays, icons (Lucide) |
 | `src/services/` | Gemini calls and the write seams |
-| `src/data/fixtures.ts` | offline fallback data, verbatim from the prototype |
+| `src/data/fixtures.ts` | offline fallback data |
+| `src/data/demo.ts` | demo products, receptions and breakages, and how to read them |
+| `src/hooks/useDemo.ts` | in-memory demo store: what a real one has to replace |
+| `src/hooks/useRutas.ts` | trail of screens, so "back" returns to where you came from |
 | `server/gemini.ts` | request forwarder shared by dev proxy and deployed function |
 | `api/gemini.ts` | Vercel serverless function |
 | `public/ds/` | design-system bundle, copied verbatim from the handoff |
@@ -94,6 +97,7 @@ behaviour cannot drift.
 |---|---|---|
 | `scanAlbaran` | delivery-note photo | number, supplier, date, carrier, pallets, all product lines |
 | `scanEtiqueta` | label photo | EAN, lot, expiry |
+| `scanEan` | photo of any product | EAN, name |
 | `askAssistant` | question + dock state | assistant reply |
 
 Each falls back to `src/data/fixtures.ts` when the key is absent or the call fails, so
@@ -102,6 +106,17 @@ warehouse coverage and a sync queue.
 
 `saveLinea`, `saveRotura` and `closeAlbaran` are write seams: they enqueue locally and
 are the single place to plug in a real backend.
+
+## Product and reception sheets (demo)
+
+The scan-search button beside the chat bar leads to a product (by EAN or name) or a
+reception (by delivery note or supplier). The two sheets link to each other and both lead
+to *Revisar* and *Roturar*. With nothing pending, *Revisar* on a product asks for a manual
+recount that overwrites the quantity the app had.
+
+Everything changed there lives in `useDemo` and is **lost when the app closes**. Still
+missing for real use: storage, and a barcode reader that works without coverage (today the
+EAN is read from a photo by Gemini, and the sample product opens when that is unavailable).
 
 ## Deviations from the prototype
 

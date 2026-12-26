@@ -1,13 +1,14 @@
 import AIInputBar from '../components/AIInputBar';
-import { IconBell, IconCuenta, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
+import { IconBell, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
 import { ActionRow, Estado, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
-import { RECEPCIONES_HOY } from '../data/fixtures';
+import type { FilaRecepcion } from './Recepciones';
 import type { Usuario } from '../services/auth';
 
 export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | null;
 
 type Props = {
   usuario: Usuario;
+  hoy: FilaRecepcion[];
   notifCount: number;
   revisarCount: number;
   roturaCount: number;
@@ -24,6 +25,7 @@ type Props = {
   onRevisar: () => void;
   onRoturar: () => void;
   onRecepciones: () => void;
+  onBuscar: () => void;
 };
 
 export default function Landing({ menu = false, seccion = null, showAsk = true, ...p }: Props) {
@@ -98,9 +100,10 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             <SectionTitle right={<LinkButton onClick={p.onRecepciones}>Ver todas</LinkButton>}>
               Hoy en el muelle
             </SectionTitle>
-            {RECEPCIONES_HOY.map((r, i) => (
+            {p.hoy.map((r, i) => (
               <ListRow
                 key={r.albaran}
+                onClick={r.onOpen}
                 title={r.proveedor}
                 sub={`${r.albaran} · ${r.detalle}`}
                 right={
@@ -108,7 +111,7 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
                     {r.estado}
                   </Estado>
                 }
-                last={i === RECEPCIONES_HOY.length - 1}
+                last={i === p.hoy.length - 1}
               />
             ))}
           </div>
@@ -116,8 +119,15 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
       </div>
 
       {showAsk && (
-        <div style={{ padding: '10px 16px 16px', flexShrink: 0 }}>
+        <div style={{ padding: '10px 16px 16px', display: 'flex', gap: 10, flexShrink: 0 }}>
           <AIInputBar value={p.draft} onChange={p.onDraft} onSend={p.onSend} leadingIcon />
+          <IconButton
+            onClick={p.onBuscar}
+            label="Buscar o escanear un producto"
+            style={{ width: 56, height: 56, border: '1px solid var(--border)', background: 'var(--card)' }}
+          >
+            <IconEscanearBuscar size={26} />
+          </IconButton>
         </div>
       )}
     </div>

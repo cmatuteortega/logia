@@ -232,6 +232,7 @@ export function ListRow({
   right,
   onClick,
   last,
+  chevron = true,
 }: {
   lead?: ReactNode;
   title: string;
@@ -239,6 +240,8 @@ export function ListRow({
   right?: ReactNode;
   onClick?: () => void;
   last?: boolean;
+  /** Off when `right` already says what a tap does. */
+  chevron?: boolean;
 }) {
   const style: CSSProperties = {
     width: '100%',
@@ -270,6 +273,11 @@ export function ListRow({
       style={{ ...RESET, ...style, borderBottom: style.borderBottom, padding: style.padding }}
     >
       {body}
+      {chevron && (
+        <span style={{ color: 'var(--muted-foreground)', display: 'flex' }}>
+          <IconChevronRight size={18} />
+        </span>
+      )}
     </button>
   );
 }
@@ -292,7 +300,7 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; count: number; icon: ReactNode }[];
+  options: { value: T; label: string; count?: number; icon: ReactNode }[];
   onChange: (v: T) => void;
 }) {
   return (
@@ -328,7 +336,7 @@ export function Segmented<T extends string>({
           >
             {o.icon}
             {o.label}
-            <span style={{ font: '500 13px/1 var(--font-mono)' }}>{o.count}</span>
+            {o.count !== undefined && <span style={{ font: '500 13px/1 var(--font-mono)' }}>{o.count}</span>}
           </button>
         );
       })}
@@ -404,3 +412,39 @@ export function Foto({ src, alt, size = 64 }: { src: string | null; alt: string;
 }
 
 const SinFoto = () => <span style={{ font: '400 12px/1.2 var(--font-sans)', textAlign: 'center' }}>Sin foto</span>;
+
+/** Label over a value, for the facts at the top of a sheet. */
+export function Dato({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>{label}</div>
+      <div style={{ font: '600 15px/1.25 var(--font-sans)', color: 'var(--foreground)' }}>{children}</div>
+    </div>
+  );
+}
+
+/** Large figures side by side: what the note says, what was counted, what is off. */
+export function Cifras({ items }: { items: { label: string; value: string; alert?: boolean }[] }) {
+  return (
+    <div style={{ display: 'flex', gap: 12 }}>
+      {items.map((i) => (
+        <div key={i.label} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>{i.label}</div>
+          <div
+            style={{
+              font: '600 28px/1.1 var(--font-mono)',
+              color: i.alert ? 'var(--destructive)' : 'var(--foreground)',
+            }}
+          >
+            {i.value}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Icon column shared by lists that mix products and delivery notes. */
+export const Marca = ({ color = 'var(--foreground)', children }: { color?: string; children: ReactNode }) => (
+  <span style={{ width: 28, flexShrink: 0, display: 'flex', justifyContent: 'center', color }}>{children}</span>
+);

@@ -65,7 +65,8 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
         borderRadius: RADIUS,
         border: '1px solid var(--border)',
         background: 'var(--card)',
-        flex: leadingIcon ? undefined : 1,
+        flex: 1,
+        minWidth: 0,
         boxSizing: 'border-box',
       }}
     >

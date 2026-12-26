@@ -176,7 +176,8 @@ export function Toast({ message }: { message: string }) {
         margin: '0 auto',
         left: 16,
         right: 16,
-        bottom: 18,
+        // Clear of the footer buttons, which stay usable while it shows.
+        bottom: 96,
         zIndex: 50,
         display: 'flex',
         alignItems: 'center',

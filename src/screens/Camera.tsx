@@ -2,13 +2,14 @@ import { useCamera } from '../hooks/useCamera';
 import { IconBack, IconRecepciones, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
 
-export type CamMode = 'albaran' | 'etiqueta' | 'rotura-ean' | 'rotura-albaran';
+export type CamMode = 'albaran' | 'etiqueta' | 'rotura-ean' | 'rotura-albaran' | 'ficha';
 
 const GUIDES: Record<CamMode, string> = {
   albaran: 'Encaja el albarán completo dentro del marco',
   etiqueta: 'Etiqueta del producto: EAN y caducidad legibles',
   'rotura-ean': 'Centra el código de barras del producto',
   'rotura-albaran': 'Encaja el albarán del conductor en el marco',
+  ficha: 'Etiqueta del producto: nombre y EAN legibles',
 };
 
 const FRAME: Record<CamMode, { top: string; bottom: string }> = {
@@ -16,6 +17,7 @@ const FRAME: Record<CamMode, { top: string; bottom: string }> = {
   etiqueta: { top: '26%', bottom: '30%' },
   'rotura-ean': { top: '32%', bottom: '36%' },
   'rotura-albaran': { top: '14%', bottom: '20%' },
+  ficha: { top: '26%', bottom: '30%' },
 };
 
 export const ANALYZING: Record<CamMode, [string, string]> = {
@@ -23,6 +25,7 @@ export const ANALYZING: Record<CamMode, [string, string]> = {
   etiqueta: ['Leyendo la etiqueta…', 'EAN y caducidad se guardan en la ficha para que el próximo escaneo sea directo.'],
   'rotura-ean': ['Buscando el producto…', 'Cruzando el EAN con el stock de la balda.'],
   'rotura-albaran': ['Leyendo el albarán…', 'Identificando entrega y transportista para imputar la rotura.'],
+  ficha: ['Leyendo la etiqueta…', 'Con el nombre del producto se crea su ficha.'],
 };
 
 type Props = {

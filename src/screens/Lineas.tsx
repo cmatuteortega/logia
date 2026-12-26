@@ -109,6 +109,7 @@ export default function Lineas({ albaran, lineas, sample, onRetry, flagged, onBa
           <ListRow
             key={i}
             onClick={() => onScan(i)}
+            chevron={false}
             lead={<Marca linea={l} index={i} />}
             title={l.name}
             sub={

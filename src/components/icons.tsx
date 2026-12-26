@@ -4,20 +4,25 @@ import {
   Boxes,
   CalendarClock,
   Check,
+  CircleHelp,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   FileScan,
+  FileText,
   Flag,
   History,
   ImagePlus,
   LogOut,
   Mic,
   Minus,
+  Package,
   PackageX,
   Plus,
   ScanBarcode,
+  ScanSearch,
+  Search,
   TriangleAlert,
   Truck,
   UserRound,
@@ -41,6 +46,11 @@ export const IconCaducidades = icon(CalendarClock);
 export const IconEtiqueta = icon(ScanBarcode);
 export const IconConductor = icon(Truck);
 export const IconRecepciones = icon(History);
+export const IconProducto = icon(Package);
+export const IconAlbaran = icon(FileText);
+export const IconBuscar = icon(Search);
+export const IconEscanearBuscar = icon(ScanSearch);
+export const IconSinFicha = icon(CircleHelp);
 
 export const IconArrowUp = icon(ArrowUp);
 export const IconBack = icon(ChevronLeft);

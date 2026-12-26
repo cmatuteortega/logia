@@ -2,16 +2,19 @@ import { useState } from 'react';
 import UI from '../ds';
 import Header from '../components/Header';
 import { StepperRow } from '../components/Stepper';
-import { IconCheck, IconChevronDown, IconFoto } from '../components/icons';
-import { Body, Button, Footer, Foto, ListRow, RADIUS, SectionTitle } from '../components/ui';
+import { IconCheck, IconChevronDown, IconConductor, IconEtiqueta, IconFoto } from '../components/icons';
+import { Body, Button, Footer, Foto, ListRow, RADIUS, SectionTitle, Segmented } from '../components/ui';
 import { MOTIVOS } from '../data/fixtures';
 
 export type RoturaOrigenTipo = 'balda' | 'conductor' | 'descarga';
 
 type Props = {
   origen: RoturaOrigenTipo;
+  /** Present when the breakage starts from a product: the employee then says where it happened. */
+  onOrigen?: (o: RoturaOrigenTipo) => void;
   producto: string;
   productoSub: string;
+  onProducto?: () => void;
   photo: string | null;
   motivo: string;
   onMotivo: (m: string) => void;
@@ -23,10 +26,10 @@ type Props = {
   onSave: () => void;
 };
 
-const IMPUTA: Record<RoturaOrigenTipo, string> = {
-  conductor: 'Imputa: transportista',
-  balda: 'Imputa: almacén',
-  descarga: 'Imputa: proveedor',
+export const IMPUTA: Record<RoturaOrigenTipo, string> = {
+  conductor: 'transportista',
+  balda: 'almacén',
+  descarga: 'proveedor',
 };
 
 const ORIGEN_LABEL: Record<RoturaOrigenTipo, string> = {
@@ -40,7 +43,7 @@ export default function RoturaForm(p: Props) {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={p.onBack} title="Rotura" sub={ORIGEN_LABEL[p.origen]} />
+      <Header onBack={p.onBack} title="Registrar rotura" sub={p.onOrigen ? undefined : ORIGEN_LABEL[p.origen]} />
 
       <Body>
         <ListRow
@@ -50,11 +53,27 @@ export default function RoturaForm(p: Props) {
             <>
               {p.productoSub}
               <br />
-              {IMPUTA[p.origen]}
+              Imputa: {IMPUTA[p.origen]}
             </>
           }
+          onClick={p.onProducto}
           last
         />
+
+        {p.onOrigen && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <SectionTitle>¿Dónde se ha roto?</SectionTitle>
+            <Segmented
+              label="Dónde se ha roto"
+              value={p.origen}
+              onChange={p.onOrigen}
+              options={[
+                { value: 'balda', label: 'En balda', icon: <IconEtiqueta size={20} /> },
+                { value: 'conductor', label: 'En la entrega', icon: <IconConductor size={20} /> },
+              ]}
+            />
+          </div>
+        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <SectionTitle>Motivo</SectionTitle>
@@ -196,7 +215,7 @@ export default function RoturaForm(p: Props) {
         <Button onClick={p.onBack} variant="secondary">
           Cancelar
         </Button>
-        <Button onClick={p.onSave} variant="danger" style={{ flex: 1 }}>
+        <Button onClick={p.onSave} variant="danger" disabled={p.cajas === 0} style={{ flex: 1 }}>
           Registrar rotura
         </Button>
       </Footer>

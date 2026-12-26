@@ -9,10 +9,12 @@ type RowProps = {
   value: number;
   onDec: () => void;
   onInc: () => void;
+  /** Lets the figure be typed, for counts too far from the starting value. */
+  onSet?: (n: number) => void;
   alert?: boolean;
 };
 
-export function StepperRow({ label, hint, value, onDec, onInc, alert }: RowProps) {
+export function StepperRow({ label, hint, value, onDec, onInc, onSet, alert }: RowProps) {
   return (
     <div
       style={{
@@ -32,12 +34,34 @@ export function StepperRow({ label, hint, value, onDec, onInc, alert }: RowProps
       <IconButton onClick={onDec} label={`Quitar · ${label}`} className="press" style={BTN}>
         <IconMenos />
       </IconButton>
-      <div
-        aria-live="polite"
-        style={{ minWidth: 48, textAlign: 'center', font: '600 24px/1 var(--font-mono)', color: 'var(--foreground)' }}
-      >
-        {value}
-      </div>
+      {onSet ? (
+        <input
+          aria-label={label}
+          inputMode="numeric"
+          value={value}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => onSet(Number(e.target.value.replace(/\D/g, '').slice(0, 4)))}
+          style={{
+            width: 72,
+            height: 52,
+            boxSizing: 'border-box',
+            padding: 0,
+            border: '1px solid var(--border)',
+            borderRadius: RADIUS,
+            background: 'var(--card)',
+            textAlign: 'center',
+            font: '600 24px/1 var(--font-mono)',
+            color: 'var(--foreground)',
+          }}
+        />
+      ) : (
+        <div
+          aria-live="polite"
+          style={{ minWidth: 48, textAlign: 'center', font: '600 24px/1 var(--font-mono)', color: 'var(--foreground)' }}
+        >
+          {value}
+        </div>
+      )}
       <IconButton onClick={onInc} label={`Añadir · ${label}`} className="press" style={BTN}>
         <IconMas />
       </IconButton>

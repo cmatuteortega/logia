@@ -138,6 +138,27 @@ export async function scanEtiqueta(photo: string | null, expected: Linea): Promi
   }
 }
 
+export type ScanEanResult = { ean: string; nombre: string; source: 'gemini' | 'fixture' };
+
+/** Photo of any product → its barcode and name. An answer without EAN stays empty: the
+ *  caller must not open some other product's sheet. */
+export async function scanEan(photo: string | null, fixture: { ean: string; nombre: string }): Promise<ScanEanResult> {
+  if (!photo) return { ...fixture, source: 'fixture' };
+  try {
+    const out = await generateJson<{ name?: string; ean?: string }>(
+      [
+        { text: 'Lee el código de barras (EAN, solo los dígitos) y el nombre del producto de la etiqueta.' },
+        imagePart(photo),
+      ],
+      ETIQUETA_SCHEMA,
+      OCR_SYSTEM,
+    );
+    return { ean: (out.ean ?? '').replace(/\D/g, ''), nombre: out.name ?? '', source: 'gemini' };
+  } catch {
+    return { ...fixture, source: 'fixture' };
+  }
+}
+
 const assistantSystem = (u: Usuario) =>
   `Eres Alba, la asistente de un almacén de fruta. Hablas con ${u.nombre} (${u.rol}, ${u.muelle}). ` +
   'Respondes en español, en 2 o 3 frases, concretas y sin rodeos, usando solo el estado del muelle que se te pasa.';
