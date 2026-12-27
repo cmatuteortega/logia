@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-// Same `leads` table the earlier landing used; schema in landing/leads.sql.
+// Uses the public key: it can add rows to `leads` (supabase/migrations/*_leads.sql) and nothing else.
 const BUSINESS_TYPES = ['supermercado', 'especializada', 'obrador', 'distribuidor'];
 const STORE_COUNTS = ['1', '2-3', '4-10', '10+'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,10 +27,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_ANON_KEY;
   const failed = () => res.status(500).json({ error: 'No se ha podido enviar. Inténtalo de nuevo en unos minutos.' });
   if (!url || !key) {
-    console.error('SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set');
+    console.error('SUPABASE_URL or SUPABASE_ANON_KEY is not set');
     failed();
     return;
   }

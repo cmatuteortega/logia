@@ -7,3 +7,8 @@ dist-landing
 supabase/.temp
 supabase/functions/.env
 tarjetas.html
+
+# Signing key: never in this public repository
+*.p12
+*.jks
+*.keystore

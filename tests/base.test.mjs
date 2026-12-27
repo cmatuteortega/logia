@@ -250,3 +250,21 @@ test('se espera a quien suele venir el mismo día de la semana', async () => {
   await viene('Pan Diario', 0);
   assert.deepEqual((await c.marta.rpc('entregas_esperadas')).data, [], 'it has already come');
 });
+
+test('la landing solo puede añadir solicitudes, y nadie las lee desde fuera', async () => {
+  const web = createClient(URL, ANON, { auth: { persistSession: false } });
+  const email = `${randomUUID()}@lead.test`;
+  const lead = { name: 'Prueba', email, phone: null, business_type: 'supermercado', store_count: '1' };
+  assert.equal((await web.from('leads').insert(lead)).error, null);
+  assert.ok((await web.from('leads').insert({ ...lead, business_type: 'otro' })).error);
+  assert.ok((await web.from('leads').insert({ ...lead, name: 'x'.repeat(121) })).error);
+  assert.ok((await web.from('leads').insert({ ...lead, created_at: '2020-01-01' })).error);
+  for (const c of [web, a.ana]) {
+    assert.ok((await c.from('leads').select('email')).error);
+    assert.ok((await c.from('leads').update({ name: 'x' }).eq('email', email)).error);
+    assert.ok((await c.from('leads').delete().eq('email', email)).error);
+  }
+  const { data } = await admin.from('leads').select('name').eq('email', email);
+  assert.deepEqual(data, [{ name: 'Prueba' }]);
+  await admin.from('leads').delete().eq('email', email);
+});

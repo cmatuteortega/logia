@@ -85,14 +85,26 @@ Then, once per project:
 
 ## Android APK
 
-`.github/workflows/android.yml` builds a debug APK and uploads it as `ailelog-apk`. Debug
-builds are signed with a throwaway key per run: uninstall the previous one first, and check
-that nothing is waiting to be uploaded before you do.
+`.github/workflows/android.yml` builds the APK and uploads it as `ailelog-apk`. It is signed
+with the app's own key, so each version installs over the previous one, when these repository
+secrets exist:
+
+- `ANDROID_KEYSTORE`: the PKCS12 keystore in base64 (alias `logia`).
+- `ANDROID_KEYSTORE_PASSWORD`.
+
+This repository is public: the keystore never goes in it. Keep a copy somewhere safe, because
+without it installed phones can no longer be updated. Without the secrets the workflow falls
+back to a debug build signed with a throwaway key, which only installs after uninstalling the
+previous one (that deletes whatever is waiting to be uploaded).
+
+To sign locally: `LOGIA_KEYSTORE=/path/logia.p12 LOGIA_KEYSTORE_PASSWORD=… ./gradlew assembleRelease`.
+The version code comes from the commit's date, so a phone refuses an older build.
 
 ## Landing
 
-`npm run dev:landing`. Its form saves to a `leads` table (`landing/leads.sql`) through
-`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, set in Vercel.
+`npm run dev:landing`. Its form saves to the `leads` table through `SUPABASE_URL`
+and `SUPABASE_ANON_KEY`, set in Vercel. That key can add requests and not read them; never give
+Vercel the service role key.
 
 ## Demo
 

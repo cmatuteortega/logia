@@ -30,10 +30,24 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - run: npx cap sync android
-      - run: ./gradlew assembleDebug --no-daemon
+      - name: Build and sign
         working-directory: android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          LOGIA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            export LOGIA_KEYSTORE="$RUNNER_TEMP/logia.p12"
+            echo "$KEYSTORE" | base64 -d > "$LOGIA_KEYSTORE"
+            ./gradlew assembleRelease --no-daemon
+            mv app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/logia.apk"
+          else
+            echo "::warning::ANDROID_KEYSTORE is not set: throwaway signature, the previous app must be uninstalled first"
+            ./gradlew assembleDebug --no-daemon
+            mv app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/logia.apk"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ailelog-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ runner.temp }}/logia.apk
           if-no-files-found: error
