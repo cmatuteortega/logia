@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { IconBack } from './icons';
 import { IconButton } from './ui';
+import { useAtras } from '../hooks/useAtras';
 
 type Props = {
   /** Omit when the screen has nowhere to go back to. */
@@ -11,6 +12,7 @@ type Props = {
 };
 
 export default function Header({ onBack, title, sub, right }: Props) {
+  useAtras(onBack);
   return (
     <div
       style={{

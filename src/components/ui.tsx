@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useFuente } from '../datos/fuente';
 import type { FotoRef, Tono } from '../datos/tipos';
+import { useAtras } from '../hooks/useAtras';
 import { useGrabacion } from '../hooks/useGrabacion';
 import { IconCheck, IconChevronDown, IconChevronRight, IconFoto, IconMic } from './icons';
 
@@ -605,6 +606,7 @@ export function Desplegable<T extends string>({
   onChange: (v: T) => void;
 }) {
   const [open, setOpen] = useState(false);
+  useAtras(open ? () => setOpen(false) : undefined);
   return (
     <div style={{ position: 'relative' }}>
       <button

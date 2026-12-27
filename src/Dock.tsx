@@ -41,6 +41,7 @@ import {
   type Diferencia as TDiferencia,
 } from './datos/logica';
 import type { Accion, Entrega, FotoRef, Linea, OrigenAlba, Turno } from './datos/tipos';
+import { useAtras } from './hooks/useAtras';
 import { useCharlas } from './hooks/useCharlas';
 import { useRutas, type Ruta } from './hooks/useRutas';
 
@@ -821,6 +822,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
   const vista = pantalla();
   const vacia = !vista;
+  useAtras(vacia ? volver : undefined);
   useEffect(() => {
     // Closed, settled or no longer kept on this phone while it was on screen.
     if (!vacia) return;

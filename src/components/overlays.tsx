@@ -1,6 +1,7 @@
 import UI from '../ds';
 import { IconCheck, IconLogout } from './icons';
 import { Button, LinkButton, ListRow, RADIUS, TONO, Vacio } from './ui';
+import { useAtras } from '../hooks/useAtras';
 import type { Aviso } from '../datos/logica';
 import type { Usuario } from '../datos/tipos';
 
@@ -43,6 +44,7 @@ export function NotifSheet({
   onLeer: () => void;
   onClose: () => void;
 }) {
+  useAtras(onClose);
   return (
     <div
       onClick={onClose}
@@ -109,6 +111,7 @@ export function MenuSheet({
   onCola: () => void;
   pending: number;
 }) {
+  useAtras(onClose);
   return (
     <div
       onClick={onClose}

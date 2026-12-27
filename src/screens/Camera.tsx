@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useFuente } from '../datos/fuente';
+import { useAtras } from '../hooks/useAtras';
 import { reducir, useCamera } from '../hooks/useCamera';
 import { IconBack, IconFoto, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
@@ -56,6 +57,7 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right', frame: { top: string; 
 /** Covers whatever screen opens it, so what was being filled in is still there afterwards. */
 export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onManual }: Props) {
   const { demo } = useFuente();
+  useAtras(onBack);
   const cam = useCamera(!analyzing);
   const frame = FRAME[mode];
   const [analyzingTitle, analyzingBody] = ANALYZING[mode] ?? ['Un momento…', ''];
