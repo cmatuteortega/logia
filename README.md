@@ -106,6 +106,10 @@ The version code comes from the commit's date, so a phone refuses an older build
 and `SUPABASE_ANON_KEY`, set in Vercel. That key can add requests and not read them; never give
 Vercel the service role key.
 
+Each request is also emailed when `RESEND_API_KEY` and `LEADS_EMAIL` are set in Vercel. It is sent
+from `onboarding@resend.dev`, which only delivers to the address of the Resend account; any other
+recipient needs a verified domain. If the email fails, the request is still in the table.
+
 ## Demo
 
 "Ver la demostración" on the first screen, or the only option in a build without a server. It

@@ -5,6 +5,42 @@ const BUSINESS_TYPES = ['supermercado', 'especializada', 'obrador', 'distribuido
 const STORE_COUNTS = ['1', '2-3', '4-10', '10+'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Tells whoever looks after the demos. The request is already saved, so a failure is only logged.
+async function avisar(lead: { name: string; email: string; phone: string; businessType: string; storeCount: string }) {
+  const key = process.env.RESEND_API_KEY;
+  const to = process.env.LEADS_EMAIL;
+  if (!key || !to) {
+    console.warn('RESEND_API_KEY or LEADS_EMAIL is not set: nobody is told about this lead');
+    return;
+  }
+  try {
+    const sent = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      // resend.dev only delivers to the address of the Resend account itself.
+      body: JSON.stringify({
+        from: 'ailelog <onboarding@resend.dev>',
+        to,
+        reply_to: lead.email,
+        subject: `Demo: ${lead.name.replace(/\s+/g, ' ')}`,
+        text: [
+          `Nombre: ${lead.name}`,
+          `Email: ${lead.email}`,
+          `Teléfono: ${lead.phone || 'no lo ha dejado'}`,
+          `Negocio: ${lead.businessType}`,
+          `Centros: ${lead.storeCount}`,
+          '',
+          'Responde a este correo para escribirle.',
+        ].join('\n'),
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!sent.ok) throw new Error(`Resend HTTP ${sent.status}: ${(await sent.text()).slice(0, 300)}`);
+  } catch (e) {
+    console.error('lead saved, but the email failed', e);
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Método no permitido.' });
@@ -18,6 +54,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   };
   const name = field('name', 120);
   const email = field('email', 200);
+  const phone = field('phone', 40);
   const businessType = field('businessType', 40);
   const storeCount = field('storeCount', 10);
 
@@ -42,15 +79,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify({
         name,
         email,
-        phone: field('phone', 40) || null,
+        phone: phone || null,
         business_type: businessType,
         store_count: storeCount,
       }),
     });
     if (!saved.ok) throw new Error(`Supabase HTTP ${saved.status}`);
-    res.status(200).json({ ok: true });
   } catch (e) {
     console.error('could not save lead', e);
     failed();
+    return;
   }
+  await avisar({ name, email, phone, businessType, storeCount });
+  res.status(200).json({ ok: true });
 }

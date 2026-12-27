@@ -10,7 +10,7 @@
     "build:landing": "tsc -b && vite build --config landing/vite.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test:rules": "node --test tests/reglas.test.mjs",
+    "test:rules": "node --test tests/reglas.test.mjs tests/leads.test.mjs",
     "test:local": "bash tests/correr.sh"
   },
   "dependencies": {
