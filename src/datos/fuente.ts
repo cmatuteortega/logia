@@ -35,7 +35,8 @@ export type Fuente = {
   guardarFoto(foto: Blob, tipo: FotoRef['tipo'], linea_id?: string): Promise<FotoRef>;
   verFoto(ref: FotoRef): Promise<string | null>;
 
-  leerCodigo(foto: Blob | null): Promise<string>;
+  /** `leido`: what the live preview already read, when nobody had to take a photo. */
+  leerCodigo(foto: Blob | null, leido?: string): Promise<string>;
   /** `nombre`: the product it should be, for the demo. */
   leerEtiqueta(foto: Blob | null, nombre?: string): Promise<EtiquetaLeida>;
   leerNumero(foto: Blob | null): Promise<{ proveedor: string; numero: string }>;

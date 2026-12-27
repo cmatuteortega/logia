@@ -152,6 +152,13 @@ export function eanValido(t: string): boolean {
   return suma % 10 === 0;
 }
 
+/** What a barcode reader got, as products are filed, or '' if it cannot be right. A UPC-A comes as
+ *  an EAN-13 with a zero in front. Part of an ITF reads like a shorter one: only a whole one will do. */
+export function eanDeBarras(t: string, itf: boolean): string {
+  if (!eanValido(t) || (itf && t.length !== 14)) return '';
+  return t.length === 13 && t[0] === '0' ? t.slice(1) : t;
+}
+
 const DICHOS: Record<string, number> = {
   dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, docena: 12, trece: 13,
   catorce: 14, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50,

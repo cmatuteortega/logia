@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Header from '../components/Header';
 import { Button, RADIUS } from '../components/ui';
 import { useCamera } from '../hooks/useCamera';
-import { useQrScanner } from '../hooks/useQrScanner';
+import { useEscaner } from '../hooks/useEscaner';
 import type { Usuario } from '../datos/tipos';
 
 /** Who checks the badge and the password: the server, or the sample list in the demo. */
@@ -70,9 +70,10 @@ function QrLogin({ acceso, onLogin, onDemo, onPassword }: Props & { onPassword: 
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  useQrScanner(cam.videoRef, cam.ready, (text) => {
+  useEscaner(cam.videoRef, cam.ready, 'qr', (text) => {
     if (ocupado.current) return;
     ocupado.current = true;
+    navigator.vibrate?.(60);
     setEntrando(true);
     const fallar = (motivo: string) => {
       setInvalid(motivo);

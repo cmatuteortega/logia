@@ -137,9 +137,10 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         return data?.signedUrl ?? null;
       },
 
-      async leerCodigo(foto) {
+      async leerCodigo(foto, leido) {
+        if (leido) return leido;
         const f = conFoto(foto);
-        return (await codigoDeBarras(f)) || (await leer('etiqueta', { imagen: f })).ean;
+        return (await codigoDeBarras(f).catch(() => '')) || (await leer('etiqueta', { imagen: f })).ean;
       },
       async leerEtiqueta(foto) {
         const f = conFoto(foto);

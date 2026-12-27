@@ -79,6 +79,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const toastTimer = useRef<number | undefined>(undefined);
   /** Counts what the camera opened, so a late answer does not land on another screen. */
   const intento = useRef(0);
+  /** The last barcode the search read by itself: going back must not open it again. */
+  const yaLeido = useRef('');
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
@@ -133,6 +135,12 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     ir({ s: 'camera', mode });
   };
 
+  /** The search, with the camera ready to read anything. */
+  const listoParaLeer = () => {
+    setAnalyzing(false);
+    yaLeido.current = '';
+  };
+
   // ---- Reception -------------------------------------------------------------
 
   const empezar = async (foto: Blob | null) => {
@@ -145,12 +153,19 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     setAnalyzing(false);
   };
 
-  const shoot = async (photo: Blob | null) => {
+  /** `leido`: the barcode the camera read by itself. The photo is then only evidence. */
+  const shoot = async (tomada: Blob | null | Promise<Blob | null>, leido = '') => {
     if (ruta.s !== 'camera') return;
-    if (ruta.mode === 'albaran') return empezar(photo);
+    if (ruta.mode === 'albaran') return empezar(await tomada);
     const n = ++intento.current;
-    setAnalyzing(true);
-    const fotos: FotoRef[] = photo ? [await fuente.guardarFoto(photo, 'rotura')] : [];
+    if (!leido) setAnalyzing(true);
+    const photo = await tomada;
+    const fotos: FotoRef[] = [];
+    try {
+      if (photo) fotos.push(await fuente.guardarFoto(photo, 'rotura'));
+    } catch (e) {
+      if (!leido) throw e;
+    }
     const listo = (b: Partial<Borrador> & Pick<Borrador, 'origen'>) => {
       if (n !== intento.current) return;
       prepararRotura({ fotos, ...b });
@@ -158,7 +173,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     };
     try {
       if (ruta.mode === 'rotura-ean') {
-        const ean = await fuente.leerCodigo(photo);
+        const ean = await fuente.leerCodigo(photo, leido);
         const p = ean && buscarProducto(datos.productos, { ean });
         if (p) listo({ origen: 'balda', producto_id: p.id, nombre: p.nombre, ean, sub: `EAN ${ean}` });
         else if (ean) listo({ origen: 'balda', ean, sub: `EAN ${ean}`, porNombrar: true });
@@ -182,11 +197,12 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     if (n === intento.current) setAnalyzing(false);
   };
 
-  const buscarConCamara = async (photo: Blob | null) => {
-    setAnalyzing(true);
+  const buscarConCamara = async (photo: Blob | null, leido = '') => {
+    if (!leido) setAnalyzing(true);
     try {
-      if (!photo && !demo) throw new ErrorLectura('ilegible');
-      const ean = await fuente.leerCodigo(photo);
+      if (!photo && !leido && !demo) throw new ErrorLectura('ilegible');
+      const ean = await fuente.leerCodigo(photo, leido);
+      yaLeido.current = leido || ean;
       if (ean) irEan(ean);
       else flash('No se ha podido leer el código');
     } catch {
@@ -332,7 +348,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       case 'recepcionar':
         return enTienda ? camara('albaran') : undefined;
       case 'buscar':
-        setAnalyzing(false);
+        listoParaLeer();
         return ir({ s: 'buscar' });
       case 'entregas':
         return ir({ s: 'hist' });
@@ -412,7 +428,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       onRoturar={() => abrir({ s: 'roturaOrigen' })}
       onRecepciones={() => abrir({ s: 'hist' })}
       onBuscar={() => {
-        setAnalyzing(false);
+        listoParaLeer();
         abrir({ s: 'buscar' });
       }}
     />
@@ -496,6 +512,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               volver();
             }}
             onShoot={(photo) => void shoot(photo)}
+            onCodigo={mode === 'rotura-ean' ? (codigo, foto) => void shoot(foto, codigo) : undefined}
             onManual={() => {
               if (mode === 'albaran') void empezar(null);
               else {
@@ -634,7 +651,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             unir={unir}
             leyendo={analyzing}
             onBack={volver}
-            onLeer={(photo) => void buscarConCamara(photo)}
+            yaLeido={yaLeido.current}
+            onLeer={(photo, leido) => void buscarConCamara(photo, leido)}
             onProducto={(id) => {
               const p = buscarProducto(datos.productos, { id });
               if (unir && p) {
@@ -666,7 +684,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             }}
             onUnir={() => ir({ s: 'buscar', unir: ean })}
             onRepetir={() => {
-              setAnalyzing(false);
+              listoParaLeer();
               sustituir({ s: 'buscar' });
             }}
           />

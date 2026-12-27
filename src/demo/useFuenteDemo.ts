@@ -134,7 +134,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     editar,
     guardarFoto,
     verFoto: async (ref) => ref.ruta,
-    leerCodigo: async () => (await pausa(), EAN_LEIDO),
+    leerCodigo: async (_foto, leido) => (leido || (await pausa()), EAN_LEIDO),
     leerEtiqueta: async (_foto, nombre) => (await pausa(), nombre ? etiquetaDe(nombre) : { nombre: 'Granada Mollar 5 kg', ean: '', lote: '', caducidad: null }),
     leerNumero: async () => (await pausa(), { proveedor: 'Frutas Beltrán', numero: 'ALB-2026-12402' }),
     leerConteo: async () => Promise.reject(new ErrorLectura('ilegible')),

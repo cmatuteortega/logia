@@ -36,5 +36,7 @@ Si no llega, el motivo está en Vercel → *Logs*.
 
 - [ ] Probar en un móvil de verdad: albaranes arrugados y escritos a mano, y la voz con ruido de
       almacén.
+- [ ] En ese móvil, comprobar que la tarjeta y los códigos de barras se leen solos, también con
+      poca luz, plástico con brillos o el envase curvado.
 - [ ] Ver la landing en el móvil y comprobar que carga la foto de las roturas.
 - [ ] Dar de alta la primera cadena, con sus tiendas y personas (`scripts/alta-cliente.mjs`).

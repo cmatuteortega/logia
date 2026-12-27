@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, cifrasRespaldadas, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -27,6 +27,10 @@ test('como mucho cuatro peticiones, sin contar lo que no se lee', () => {
 test('un código de barras mal leído no pasa y una cifra inventada tampoco', () => {
   for (const t of ['8412345678905', '96385074']) assert.ok(eanValido(t));
   for (const t of ['8412345678906', '123', '']) assert.ok(!eanValido(t));
+  assert.equal(eanDeBarras('8412345678905', false), '8412345678905');
+  assert.equal(eanDeBarras('0036000291452', false), '036000291452', 'a UPC-A is filed with 12 digits');
+  assert.equal(eanDeBarras('18412345678902', true), '18412345678902');
+  assert.equal(eanDeBarras('96385074', true), '', 'part of an ITF is not an EAN-8');
   const datos = 'Mango: llegaron 9 de 10. Por enviar: 1.248,50 €. Factura 05';
   for (const t of ['Faltó mango: 9 de 10.', 'Son 1248,50 €', 'Nada pendiente', 'La 5']) assert.ok(cifrasRespaldadas(t, datos), t);
   for (const t of ['Faltan 3 cajas', 'Son 1.249 €']) assert.ok(!cifrasRespaldadas(t, datos), t);

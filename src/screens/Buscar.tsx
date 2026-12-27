@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Header from '../components/Header';
-import { IconAlbaran, IconBuscar, IconEtiqueta, IconProducto, IconSinFicha } from '../components/icons';
+import { IconAlbaran, IconBuscar, IconEtiqueta, IconFoto, IconProducto, IconSinFicha } from '../components/icons';
 import { Body, Button, Estado, ListRow, Marca, RADIUS, SectionTitle, Vacio } from '../components/ui';
 import { diaTexto, estadoEntrega } from '../datos/logica';
 import type { Datos } from '../datos/tipos';
 import { useCamera } from '../hooks/useCamera';
+import { useEscaner } from '../hooks/useEscaner';
 
 type Props = {
   datos: Datos;
   /** Barcode waiting for a product: the search then only offers products to link it to. */
   unir?: string;
   leyendo: boolean;
+  /** The barcode that led away from here, still in front of the camera when coming back. */
+  yaLeido: string;
   onBack: () => void;
-  onLeer: (photo: Blob | null) => void;
+  /** `leido`: what the preview read by itself, without a photo. */
+  onLeer: (photo: Blob | null, leido?: string) => void;
   onProducto: (id: string) => void;
   onRecepcion: (id: string) => void;
   onSinFicha: (ean: string) => void;
@@ -23,6 +27,9 @@ const plano = (t: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+
+/** Out of view for this long, a barcode already read counts again. */
+const FUERA_MS = 1500;
 
 const EAN = /^\d{8,14}$/;
 
@@ -37,8 +44,20 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right') => ({
   [`border${v === 'top' ? 'Top' : 'Bottom'}${h === 'left' ? 'Left' : 'Right'}Radius`]: RADIUS,
 });
 
-function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: Blob | null) => void }) {
+function Visor({ leyendo, yaLeido, escribiendo, onLeer }: Pick<Props, 'leyendo' | 'yaLeido' | 'onLeer'> & { escribiendo: boolean }) {
   const cam = useCamera(true);
+  const marco = useRef<HTMLDivElement>(null);
+  const visto = useRef({ codigo: yaLeido, at: 0 });
+  useEffect(() => {
+    if (cam.ready) visto.current.at = Date.now();
+  }, [cam.ready]);
+  useEscaner(cam.videoRef, cam.ready && !leyendo && !escribiendo, 'barras', (codigo) => {
+    const { codigo: antes, at } = visto.current;
+    visto.current = { codigo, at: Date.now() };
+    if (codigo === antes && Date.now() - at < FUERA_MS) return;
+    navigator.vibrate?.(60);
+    onLeer(null, codigo);
+  }, marco);
   return (
     <div
       style={{
@@ -70,6 +89,7 @@ function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: Blob | n
         }}
       />
       <div
+        ref={marco}
         style={{
           position: 'relative',
           width: 250,
@@ -90,19 +110,19 @@ function Visor({ leyendo, onLeer }: { leyendo: boolean; onLeer: (photo: Blob | n
         <div style={corner('bottom', 'right')} />
       </div>
       <Button
-        onClick={() => void cam.capture().then(onLeer)}
+        onClick={() => void cam.capture().then((foto) => onLeer(foto))}
         disabled={leyendo}
         variant="onDark"
-        icon={<IconEtiqueta size={22} />}
+        icon={<IconFoto size={22} />}
         style={{ position: 'relative', height: 48, background: 'rgba(60,54,48,.92)' }}
       >
-        {leyendo ? 'Leyendo el código…' : 'Leer código de barras'}
+        {leyendo ? 'Leyendo el código…' : '¿No se lee? Haz una foto'}
       </Button>
     </div>
   );
 }
 
-export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProducto, onRecepcion, onSinFicha }: Props) {
+export default function Buscar({ datos, unir, leyendo, yaLeido, onBack, onLeer, onProducto, onRecepcion, onSinFicha }: Props) {
   const [texto, setTexto] = useState('');
   const q = plano(texto.trim());
 
@@ -123,7 +143,7 @@ export default function Buscar({ datos, unir, leyendo, onBack, onLeer, onProduct
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header onBack={onBack} title={unir ? 'Unir a un producto' : 'Buscar'} sub={unir && `EAN ${unir}`} />
       <Body gap={14}>
-        {!unir && <Visor leyendo={leyendo} onLeer={onLeer} />}
+        {!unir && <Visor leyendo={leyendo} yaLeido={yaLeido} escribiendo={!!q} onLeer={onLeer} />}
         <label
           style={{
             display: 'flex',

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useFuente } from '../datos/fuente';
 import { useAtras } from '../hooks/useAtras';
 import { reducir, useCamera } from '../hooks/useCamera';
+import { useEscaner } from '../hooks/useEscaner';
 import { IconBack, IconFoto, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
 
@@ -11,7 +12,7 @@ const GUIDES: Record<CamMode, string> = {
   albaran: 'Encaja el albarán completo dentro del marco',
   etiqueta: 'Etiqueta del producto: EAN y caducidad legibles',
   incidencia: 'Que se vean el producto y su estado',
-  'rotura-ean': 'Centra el código de barras del producto',
+  'rotura-ean': 'Centra el código de barras: se lee solo',
   'rotura-albaran': 'Encaja el albarán del conductor en el marco',
   ficha: 'Etiqueta del producto: nombre y EAN legibles',
 };
@@ -39,6 +40,8 @@ type Props = {
   onBack: () => void;
   /** Null only in the demo, which works without a camera. */
   onShoot: (photo: Blob | null) => void;
+  /** The barcode in the preview, read without pressing anything. Only once. */
+  onCodigo?: (codigo: string, foto: Promise<Blob | null>) => void;
   /** Goes on without a photo. */
   onManual?: () => void;
 };
@@ -55,7 +58,7 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right', frame: { top: string; 
 });
 
 /** Covers whatever screen opens it, so what was being filled in is still there afterwards. */
-export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onManual }: Props) {
+export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onCodigo, onManual }: Props) {
   const { demo } = useFuente();
   useAtras(onBack);
   const cam = useCamera(!analyzing);
@@ -63,6 +66,14 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
   const [analyzingTitle, analyzingBody] = ANALYZING[mode] ?? ['Un momento…', ''];
   const archivo = useRef<HTMLInputElement>(null);
   const [mala, setMala] = useState(false);
+  const marco = useRef<HTMLDivElement>(null);
+  const leido = useRef(false);
+  useEscaner(cam.videoRef, cam.ready && !!onCodigo, 'barras', (codigo) => {
+    if (leido.current) return;
+    leido.current = true;
+    navigator.vibrate?.(60);
+    onCodigo?.(codigo, cam.capture().catch(() => null));
+  }, marco);
   const shoot = async () => {
     const foto = await cam.capture();
     if (foto || demo) onShoot(foto);
@@ -145,6 +156,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
               </div>
             )}
             <div
+              ref={marco}
               style={{
                 position: 'absolute',
                 left: '8%',

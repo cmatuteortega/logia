@@ -290,13 +290,21 @@ await recorrido(async () => {
   await barras.ver('Huertas del Tajo');
   const antes = peticiones.length;
   await barras.boton('Buscar o escanear un producto');
+  await barras.ver('Última cantidad vista');
+  await barras.ver('Mango Kent');
+  // The barcode is still in front of the camera.
+  await barras.atras();
   await barras.page.waitForFunction(() => document.querySelector('video')?.videoWidth > 0);
   await barras.captura('18-buscar');
-  await barras.boton('Leer código de barras');
+  await barras.page.waitForTimeout(2_000);
+  assert.ok(await barras.page.getByLabel('Buscar', { exact: true }).isVisible(), 'going back does not open the same product again');
+  await barras.atras();
+  await barras.boton(/^Roturar/);
+  await barras.boton(/^Producto en balda/);
+  await barras.page.getByAltText('Foto de la rotura').waitFor();
   await barras.ver('Mango Kent');
-  await barras.ver('Última cantidad vista');
   assert.equal(peticiones.length, antes, 'the barcode is read on the phone');
-  paso('ficha de producto, recuento y código de barras leído en el móvil');
+  paso('ficha de producto, recuento y código de barras leído solo, sin pulsar nada');
 }).finally(async () => {
   gemini.close();
   await rm(tmp, { recursive: true, force: true });
