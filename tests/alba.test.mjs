@@ -15,7 +15,7 @@ before(async () => {
     const cuerpo = JSON.parse(raw);
     pedidas.push(cuerpo);
     const paso = guion[pedidas.length - 1] ?? guion.at(-1);
-    const parts = paso.map(([name, args]) => ({ functionCall: { id: randomUUID(), name, args: typeof args === 'function' ? args(leido()) : args }, thoughtSignature: 'firma' }));
+    const parts = !cuerpo.tools ? [{ text: JSON.stringify(paso) }] : paso.map(([name, args]) => ({ functionCall: { id: randomUUID(), name, args: typeof args === 'function' ? args(leido()) : args }, thoughtSignature: 'firma' }));
     res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts } }] }));
   }).listen(9099, '0.0.0.0');
   c = await cliente('alba');
@@ -35,9 +35,11 @@ after(() => modelo.close());
 /** Everything the tools have answered so far. */
 const leido = () => pedidas.at(-1).contents.flatMap((m) => m.parts).flatMap((p) => p.functionResponse?.response.datos ?? []).join('\n');
 const alba = async (quien, pregunta, ...pasos) => {
+  const cuerpo = typeof pregunta === 'string' ? { pregunta } : pregunta;
   [guion, pedidas] = [pasos, []];
   const { data } = await quien.auth.getSession();
-  const r = await fetch('http://127.0.0.1:9003', { method: 'POST', headers: { authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ pregunta }) });
+  const r = await fetch('http://127.0.0.1:9003', { method: 'POST', headers: { authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify(cuerpo) });
+  if (cuerpo.resumir) return { status: r.status, ...(await r.json()) };
   assert.equal(r.status, 200, await r.clone().text());
   return { ...(await r.json()), datos: leido() };
 };
@@ -101,10 +103,12 @@ test('de «dos leches rotas» sale un registro por leche, con lo que se ha dicho
         ...claves(d).map((producto) => ({ tipo: 'rotura', producto, cajas: 2, motivo: 'Producto dañado' })),
         { tipo: 'reclamaciones' }, { tipo: 'borrar' }, { tipo: 'contar', producto: 'p99' },
       ],
+      sugerencias: ['La fresca', 'Eran 7'],
     })]],
   );
   assert.deepEqual(r.acciones.map((a) => [a.tipo, a.cajas]), [['rotura', 2], ['rotura', 2]]);
   assert.deepEqual(r.acciones.map((a) => a.nombre).sort(), ['Leche fresca', 'Leche sin lactosa']);
+  assert.deepEqual(r.sugerencias, ['La fresca'], 'nor does it put figures in their mouth');
   assert.match(r.datos, /ÚLTIMAS ENTREGAS DE Leche \S+/);
   const vuelta = pedidas[1].contents;
   assert.equal(vuelta.at(-2).parts[0].thoughtSignature, 'firma', 'the message of the model goes back as it came');
@@ -117,4 +121,23 @@ test('una cifra inventada se corrige o no se enseña', async () => {
   const r = await alba(c.marta, 'roturas', [['buscar_roturas', {}]], mal);
   assert.match(r.texto, /^No quiero darte una cifra equivocada/);
   assert.deepEqual(pedidas.at(-1).toolConfig.functionCallingConfig.allowedFunctionNames, ['responder']);
+});
+
+test('sigue la conversación, pero una cifra de ayer hay que volver a mirarla', async () => {
+  const antes = (at) => [{ role: 'ai', text: 'Hola' }, { role: 'user', text: 'roturas', at }, { role: 'ai', text: 'Tienes 58 roturas', at }];
+  const repite = [['responder', { respuesta: 'Eran 58' }]];
+  const ahora = await alba(c.marta, { pregunta: '¿cuántas eran?', antes: antes(new Date().toISOString()), resumen: 'Hablaron de leche' }, repite);
+  assert.equal(ahora.texto, 'Eran 58');
+  assert.deepEqual(pedidas[0].contents.map((m) => m.role), ['user', 'model', 'user']);
+  assert.match(pedidas[0].systemInstruction.parts[0].text, /Hablaron de leche/);
+  const ayer = await alba(c.marta, { pregunta: '¿cuántas eran?', antes: antes(new Date(Date.now() - 86_400_000).toISOString()) }, repite);
+  assert.match(ayer.texto, /^No quiero darte una cifra equivocada/);
+});
+
+test('el resumen de una conversación larga no trae cifras que nadie dijo', async () => {
+  const resumir = [{ role: 'user', text: 'hay dos leches rotas' }, { role: 'ai', text: 'Ábrela y confirma' }];
+  const bien = await alba(c.marta, { resumir, resumen: 'Buscaba pan' }, { resumen: 'Quería registrar leche rota.' });
+  assert.deepEqual([bien.status, bien.resumen], [200, 'Quería registrar leche rota.']);
+  assert.match(pedidas[0].contents[0].parts[0].text, /Antes: Buscaba pan\nEmpleado: hay dos leches rotas\nAlba: Ábrela/);
+  assert.equal((await alba(c.marta, { resumir }, { resumen: 'Había 58 leches' })).status, 502);
 });

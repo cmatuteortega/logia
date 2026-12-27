@@ -117,11 +117,17 @@ export async function leer<T extends keyof Lecturas>(
   return data as Lecturas[T];
 }
 
-export async function preguntarAlba(pregunta: string, antes: Turno[]): Promise<Turno> {
-  const { data, error } = await db.functions.invoke('alba', {
-    body: { pregunta, antes: antes.filter((t) => !t.fallo).map(({ role, text }) => ({ role, text })) },
-  });
+const paraAlba = (ts: Turno[]) => ts.map(({ role, text, at }) => ({ role, text, at }));
+
+export async function preguntarAlba(pregunta: string, antes: Turno[], resumen: string): Promise<Turno> {
+  const { data, error } = await db.functions.invoke('alba', { body: { pregunta, antes: paraAlba(antes), resumen } });
   if (error) throw fallo(error);
-  const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones'>;
-  return { role: 'ai', text: r.texto, fichas: r.fichas, acciones: r.acciones };
+  const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones' | 'sugerencias'>;
+  return { role: 'ai', text: r.texto, fichas: r.fichas, acciones: r.acciones, sugerencias: r.sugerencias };
+}
+
+export async function resumirAlba(turnos: Turno[], resumen: string): Promise<string> {
+  const { data, error } = await db.functions.invoke('alba', { body: { resumir: paraAlba(turnos), resumen } });
+  if (error) throw fallo(error);
+  return (data as { resumen: string }).resumen;
 }

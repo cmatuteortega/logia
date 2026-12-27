@@ -37,6 +37,10 @@ Supabase. Vercel only hosts the marketing landing.
   never writes SQL. To get something done it offers a button that opens the screen already filled
   in, and nothing is saved until the person confirms it there. An answer with a figure that is not
   in the data is sent back once and, if it is still wrong, not shown.
+- **Conversations stay on the phone.** The history with Alba is kept in IndexedDB, per person, and
+  is not uploaded. It is deleted after 30 days without use unless pinned. In a long one the model
+  gets a summary plus the last turns, and a figure said over an hour ago has to be looked up again
+  (`src/datos/charlas.ts`).
 - **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.

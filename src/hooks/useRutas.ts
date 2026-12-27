@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react';
+import type { OrigenAlba } from '../datos/tipos';
 import type { CamMode } from '../screens/Camera';
 
 export type Ruta =
-  | { s: 'landing' | 'chat' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' }
+  | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' }
   | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
-  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'recuento' | 'rotura' | 'tarea' | 'caso'; id: string }
+  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'rotura' | 'tarea' | 'caso'; id: string }
   | { s: 'form' | 'diferencia'; id: string; linea: string }
+  | { s: 'recuento'; id: string; alba?: OrigenAlba }
   | { s: 'buscar'; unir?: string }
   | { s: 'sinFicha'; ean: string };
 

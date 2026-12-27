@@ -1,3 +1,4 @@
+import type { Charla } from '../datos/charlas';
 import type { Base, Entrega, Operacion } from '../datos/tipos';
 
 // What the phone keeps until the server has it. IndexedDB and not localStorage because
@@ -13,18 +14,22 @@ export type Copia = { id: string; usuario: string; base: Base; cursores: Record<
 
 export type FotoLocal = { id: string; usuario: string; ruta: string; blob: Blob; subida: boolean; error: string | null };
 
-type Tablas = { entregas: EntregaLocal; operaciones: OperacionLocal; fotos: FotoLocal; copia: Copia };
+type Tablas = { entregas: EntregaLocal; operaciones: OperacionLocal; fotos: FotoLocal; copia: Copia; charlas: Charla & { usuario: string } };
 
 let abierta: Promise<IDBDatabase> | null = null;
 
 const abrir = () =>
   (abierta ??= new Promise((ok, ko) => {
-    const r = indexedDB.open('logia', 2);
+    const r = indexedDB.open('logia', 3);
     r.onupgradeneeded = () => {
-      for (const t of ['entregas', 'operaciones', 'fotos', 'copia'])
+      for (const t of ['entregas', 'operaciones', 'fotos', 'copia', 'charlas'])
         if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
     };
-    r.onsuccess = () => ok(r.result);
+    r.onsuccess = () => {
+      // Another window with a newer version must not wait for this one to be closed.
+      r.result.onversionchange = () => r.result.close();
+      ok(r.result);
+    };
     r.onerror = () => {
       abierta = null;
       ko(r.error);
@@ -70,12 +75,13 @@ export const una = <T extends keyof Tablas>(tabla: T, id: string) =>
 
 export async function guardar<T extends keyof Tablas>(tabla: T, v: Tablas[T]) {
   await tx<T, void>(tabla, 'readwrite', (s) => void s.put(v));
-  avisar();
+  // Conversations change nothing of what the rest of the app shows.
+  if (tabla !== 'charlas') avisar();
 }
 
 export async function borrar(tabla: keyof Tablas, id: string) {
   await tx(tabla, 'readwrite', (s) => void s.delete(id));
-  avisar();
+  if (tabla !== 'charlas') avisar();
 }
 
 /** Reads and writes inside one transaction, so an upload finishing never undoes an edit. */

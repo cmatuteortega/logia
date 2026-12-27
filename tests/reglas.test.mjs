@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -48,6 +48,7 @@ test('Alba solo ofrece lo que esa persona puede hacer y no inventa cantidades', 
   assert.equal(accionesValidas([rotura, rotura], tienda, p, '').length, 1);
   assert.equal(accionesValidas([rotura], tienda, p, 'se ha roto leche')[0].cajas, null);
   assert.deepEqual(accionesValidas([rotura, { tipo: 'recepcionar' }, { tipo: 'reclamaciones' }], { enTienda: false, oficina: true }, p, ''), [{ tipo: 'reclamaciones' }]);
+  assert.deepEqual(sugerenciasValidas(['Son 3', 'La fresca', 'La fresca', '', 7, 'x'.repeat(60)], 'hay dos'), ['La fresca']);
   assert.deepEqual(accionesValidas([{ tipo: 'contar', producto: 'p9' }, { tipo: 'reclamaciones' }, null], tienda, p, ''), []);
 });
 

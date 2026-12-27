@@ -5,7 +5,7 @@ import type { Base, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
 import { refrescar, VACIA } from './copia';
-import { db, leer, preguntarAlba } from './supabase';
+import { db, leer, preguntarAlba, resumirAlba } from './supabase';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
 
 type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; rechazados: Rechazado[] };
@@ -169,6 +169,12 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         return urls;
       },
       preguntar: preguntarAlba,
+      resumir: resumirAlba,
+      charlas: {
+        todas: () => todos('charlas', usuario.id),
+        guardar: (c) => guardar('charlas', { ...c, usuario: usuario.id }),
+        borrar: (id) => borrar('charlas', id),
+      },
       reintentar: () => reintentar(usuario.id),
       olvidar: (id) => borrar('operaciones', id),
     };

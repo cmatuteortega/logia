@@ -226,23 +226,30 @@ export function accionesValidas(
   return [...salida.values()].slice(0, MAX_ACCIONES);
 }
 
-export function textoAccion(a: Accion): string {
+/** Title and detail of the button. */
+export function textoAccion(a: Accion): [string, string] {
   switch (a.tipo) {
     case 'rotura':
-      return ['Registrar rotura', a.nombre, a.cajas && `${cantidad(a.cajas)} ${a.cajas === 1 ? 'caja' : 'cajas'}`].filter(Boolean).join(' · ');
+      return ['Registrar rotura', [a.nombre, a.cajas && `${cantidad(a.cajas)} ${a.cajas === 1 ? 'caja' : 'cajas'}`].filter(Boolean).join(' · ') || 'Repásalo y confirma'];
     case 'contar':
-      return `Contar ${a.nombre}`;
+      return ['Contar lo que hay', a.nombre];
     case 'recepcionar':
-      return 'Recepcionar una entrega';
+      return ['Recepcionar una entrega', 'Con una foto del albarán'];
     case 'buscar':
-      return 'Escanear o buscar un producto';
+      return ['Escanear o buscar un producto', 'Si no tiene ficha, la creas ahí'];
     case 'cantidades':
-      return 'Revisar diferencias';
+      return ['Revisar diferencias', 'Lo que no cuadra con el albarán'];
     case 'caducidades':
-      return 'Revisar caducidades';
+      return ['Revisar caducidades', 'Lotes que caducan pronto'];
     case 'reclamaciones':
-      return 'Ver reclamaciones';
+      return ['Ver reclamaciones', 'Por enviar y por cobrar'];
     case 'entregas':
-      return 'Ver las entregas';
+      return ['Ver las entregas', 'Todo lo recibido'];
   }
 }
+
+/** Short replies the person can send with one tap. */
+export const sugerenciasValidas = (pedidas: unknown, contexto: string): string[] =>
+  [...new Set((Array.isArray(pedidas) ? pedidas : []).flatMap((s) => (typeof s === 'string' ? s.trim() : [])))]
+    .filter((s) => s.length > 1 && s.length <= 48 && cifrasRespaldadas(s, contexto))
+    .slice(0, 3);

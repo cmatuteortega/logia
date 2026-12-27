@@ -79,9 +79,14 @@ await recorrido(async () => {
   await d.ver('Demostración · respuesta de ejemplo');
   await d.page.getByLabel('Pregunta al asistente').fill('hay dos leches rotas');
   await d.boton('Enviar');
+  await d.page.getByRole('button', { name: /^Registrar rotura Leche fresca entera 1 l · 2 cajas/ }).waitFor();
   await d.captura('23-demo-alba');
-  await d.boton(/^Registrar rotura · Leche fresca entera 1 l · 2 cajas/);
+  await d.boton(/^Registrar rotura Leche fresca entera 1 l · 2 cajas/);
   assert.equal(await d.page.getByLabel('Cajas roturadas', { exact: true }).inputValue(), '2');
+  await d.boton('Registrar rotura', { exact: true });
+  await d.ver('Hecho');
+  assert.ok(await d.page.getByRole('button', { name: /^Registrar rotura Leche/ }).isDisabled(), 'the same breakage is not registered twice');
+  await d.captura('24-demo-alba-hecho');
   assert.ok(!d.pedidas.some((u) => u.includes('54321')), 'the demo never talks to the server');
   paso('la demostración funciona aparte, sin tocar el servidor');
 });

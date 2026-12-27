@@ -317,6 +317,11 @@ export async function herramientas(db: Db, u: Perfil) {
             required: ['tipo'],
           },
         },
+        sugerencias: {
+          type: 'ARRAY',
+          items: { type: 'STRING' },
+          description: 'Hasta tres frases de menos de 40 letras que la persona podría decirte ahora, con sus palabras: las respuestas posibles a tu pregunta o la siguiente consulta útil. Nada que ya tenga botón',
+        },
       },
       required: ['respuesta'],
     },

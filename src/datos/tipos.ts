@@ -165,6 +165,9 @@ export type Operacion = {
 /** What the screens show: the base plus everything done on this phone since. */
 export type Datos = Omit<Base, 'productos'> & { productos: Producto[] };
 
+/** The button of a conversation that opened a form, to mark it once the form is saved. */
+export type OrigenAlba = { charla: string; turno: number; accion: number };
+
 export type Turno = {
   role: 'user' | 'ai';
   text: string;
@@ -175,4 +178,9 @@ export type Turno = {
   fichas?: { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea'; id: string; titulo: string }[];
   /** Where to do what the person asked for. Nothing is done until they confirm it there. */
   acciones?: Accion[];
+  /** Positions of the actions already carried out. */
+  hechas?: number[];
+  /** What the person may want to say next, in their own words. */
+  sugerencias?: string[];
+  at?: string;
 };

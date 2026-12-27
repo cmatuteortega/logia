@@ -15,14 +15,19 @@ import {
   History,
   ImagePlus,
   LogOut,
+  MessagesSquare,
   Mic,
   Minus,
   Package,
   PackageX,
+  Pin,
   Plus,
   ScanBarcode,
   ScanSearch,
+  ReceiptEuro,
   Search,
+  SquarePen,
+  Trash2,
   TriangleAlert,
   Truck,
   UserRound,
@@ -50,6 +55,11 @@ export const IconProducto = icon(Package);
 export const IconAlbaran = icon(FileText);
 export const IconBuscar = icon(Search);
 export const IconEscanearBuscar = icon(ScanSearch);
+export const IconReclamacion = icon(ReceiptEuro);
+export const IconConversaciones = icon(MessagesSquare);
+export const IconNuevaConversacion = icon(SquarePen);
+export const IconFijar = icon(Pin);
+export const IconBorrar = icon(Trash2);
 export const IconSinFicha = icon(CircleHelp);
 
 export const IconArrowUp = icon(ArrowUp);

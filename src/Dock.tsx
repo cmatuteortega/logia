@@ -4,6 +4,7 @@ import Shell, { Column, useWide } from './components/Shell';
 import { MENU_WIDTH, MenuSheet, NotifSheet, Toast } from './components/overlays';
 import Buscar from './screens/Buscar';
 import Camera from './screens/Camera';
+import Charlas from './screens/Charlas';
 import Chat from './screens/Chat';
 import Cola from './screens/Cola';
 import DatosAlbaran from './screens/DatosAlbaran';
@@ -39,7 +40,8 @@ import {
   type Destino,
   type Diferencia as TDiferencia,
 } from './datos/logica';
-import type { Accion, Entrega, FotoRef, Linea, Turno } from './datos/tipos';
+import type { Accion, Entrega, FotoRef, Linea, OrigenAlba, Turno } from './datos/tipos';
+import { useCharlas } from './hooks/useCharlas';
 import { useRutas, type Ruta } from './hooks/useRutas';
 
 const LEIDOS_KEY = 'logia.leidos';
@@ -67,8 +69,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const [rotura, setRotura] = useState<Borrador | null>(null);
 
   const [draft, setDraft] = useState('');
-  const [chat, setChat] = useState<Turno[]>([]);
-  const [thinking, setThinking] = useState(false);
+  const alba = useCharlas();
 
   const [notif, setNotif] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -248,6 +249,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const saveRotura = async () => {
     if (!rotura?.cajas) return;
     const { entrega, linea_id, cajas, diferencia } = rotura;
+    if (rotura.alba) alba.hecha(rotura.alba);
     const p = rotura.producto_id ? buscarProducto(datos.productos, { id: rotura.producto_id }) : undefined;
     const nombre = rotura.nombre.trim();
     await fuente.hacer('guardar_rotura', {
@@ -279,27 +281,11 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
   // ---- Assistant -------------------------------------------------------------
 
-  const send = async (text: string) => {
-    const q = text.trim();
-    ir({ s: 'chat' });
-    if (!q || thinking) return;
-    const history = chat;
-    setChat([...history, { role: 'user', text: q }]);
-    setDraft('');
+  const send = (texto: string) => {
+    if (!alba.enviar(texto)) return;
+    // A quick reply does not throw away what was being written.
+    if (texto === draft) setDraft('');
     closeAll();
-    setThinking(true);
-    try {
-      const reply = await fuente.preguntar(q, history);
-      setChat((c) => [...c, reply]);
-    } catch (e) {
-      const sinRed = e instanceof ErrorLectura && e.fallo === 'sin_conexion';
-      setChat([
-        ...history,
-        { role: 'user', text: q, fallo: true },
-        { role: 'ai', fallo: true, text: sinRed ? 'Ahora no tengo conexión. Lo ya registrado puedes verlo en Revisar y en Buscar.' : 'No he podido responder. Prueba a preguntarlo de otra forma.' },
-      ]);
-    }
-    setThinking(false);
   };
 
   const irFicha = (f: NonNullable<Turno['fichas']>[number]) => {
@@ -309,11 +295,15 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       if (!d) flash('Esa diferencia ya no está en este móvil');
       else if (porRevisar(d.entrega, d.linea)) irDiferencia(d);
       else irEntrega(d.entrega.id);
-    } else ir({ s: f.tipo, id: f.id });
+    } else {
+      const estan = { rotura: datos.roturas, producto: datos.productos, caso: datos.casos, tarea: datos.tareas }[f.tipo];
+      if (estan.some((x) => x.id === f.id)) ir({ s: f.tipo, id: f.id });
+      else flash('Eso ya no está en este móvil');
+    }
   };
 
   /** Opens where it is done, with what Alba understood filled in. Saving is up to the person. */
-  const irAccion = (a: Accion) => {
+  const irAccion = (a: Accion, origen: OrigenAlba) => {
     switch (a.tipo) {
       case 'rotura': {
         if (!enTienda) return;
@@ -329,13 +319,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
           // What was not said is left blank instead of taking one box for granted.
           cajas: a.cajas,
           observaciones: a.observaciones,
+          alba: origen,
           ...(a.motivo && { motivo: a.motivo }),
         });
         return ir({ s: 'roturaForm' });
       }
       case 'contar': {
         const p = buscarProducto(datos.productos, { id: a.producto_id, nombre: a.nombre });
-        return p ? ir({ s: 'recuento', id: p.id }) : flash('Ese producto todavía no está en este móvil');
+        return p ? ir({ s: 'recuento', id: p.id, alba: origen }) : flash('Ese producto todavía no está en este móvil');
       }
       case 'recepcionar':
         return enTienda ? camara('albaran') : undefined;
@@ -400,10 +391,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       roturaCount={datos.roturas.filter((r) => r.estado === 'pendiente').length}
       menu={wide}
       seccion={wide ? seccion : null}
-      showAsk={ruta.s !== 'chat'}
+      showAsk={ruta.s !== 'chat' && ruta.s !== 'charlas'}
       draft={draft}
       onDraft={setDraft}
-      onSend={() => void send(draft)}
+      onSend={() => {
+        alba.entrar();
+        ir({ s: 'chat' });
+        send(draft);
+      }}
       onMenu={() => setMenu(true)}
       onNotif={() => setNotif(true)}
       onRecepcionar={() => {
@@ -450,16 +445,36 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
         return (
           <Chat
             usuario={usuario}
-            messages={chat}
-            thinking={thinking}
+            charla={alba.activa}
+            thinking={!!alba.activa && alba.pensando.has(alba.activa.id)}
             draft={draft}
             onDraft={setDraft}
-            onSend={() => void send(draft)}
+            onSend={send}
+            onReintentar={alba.reintentar}
+            onNueva={() => alba.elegir(null)}
+            onCharlas={() => ir({ s: 'charlas' })}
             onBack={volver}
             onFicha={irFicha}
-            onAccion={irAccion}
+            onAccion={(a, turno, accion) => alba.activa && irAccion(a, { charla: alba.activa.id, turno, accion })}
           />
         );
+
+      case 'charlas': {
+        const abrirCharla = (id: string | null) => {
+          alba.elegir(id);
+          ir({ s: 'chat' });
+        };
+        return (
+          <Charlas
+            charlas={alba.charlas}
+            onAbrir={abrirCharla}
+            onNueva={() => abrirCharla(null)}
+            onFijar={alba.fijar}
+            onBorrar={alba.borrar}
+            onBack={volver}
+          />
+        );
+      }
 
       case 'camera': {
         const { mode } = ruta;
@@ -742,6 +757,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               producto={p}
               onBack={volver}
               onSave={(cajas) => {
+                if (ruta.alba) alba.hecha(ruta.alba);
                 void fuente.hacer('guardar_recuento', { p: { id: crypto.randomUUID(), ...señaDe(p), cajas, ocurrido_at: new Date().toISOString() } });
                 volver();
                 flash(`Recuento guardado · ${cajasN(cajas)}`);

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Charla } from './charlas';
 import type { Caso, Datos, Entrega, FotoRef, Operacion, Turno, Usuario } from './tipos';
 
 /** Something the server did not accept. It stays on the phone until a person decides. */
@@ -48,7 +49,12 @@ export type Fuente = {
   moverCaso(c: Caso, a: Caso['estado'], extra?: { texto_asunto?: string; texto_cuerpo?: string; ref_abono?: string }): Promise<void>;
   guardarCorreo(c: Caso, correo: string): Promise<void>;
   enlaces(fotos: FotoRef[], dias: number): Promise<string[]>;
-  preguntar(pregunta: string, antes: Turno[]): Promise<Turno>;
+  /** `resumen`: what is left of the turns that no longer fit in `antes`. */
+  preguntar(pregunta: string, antes: Turno[], resumen: string): Promise<Turno>;
+  /** Adds these turns to the summary. Empty when there is nothing to sum up with. */
+  resumir(turnos: Turno[], resumen: string): Promise<string>;
+  /** Conversations with Alba. They never leave the phone. */
+  charlas: { todas(): Promise<Charla[]>; guardar(c: Charla): Promise<void>; borrar(id: string): Promise<void> };
   reintentar(): Promise<void>;
   olvidar(id: string): Promise<void>;
 };

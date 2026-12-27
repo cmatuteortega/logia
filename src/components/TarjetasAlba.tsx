@@ -1,0 +1,142 @@
+import type { ReactNode } from 'react';
+import { cantidad, euros, textoAccion } from '../../supabase/functions/_shared/reglas';
+import { cajasN, diaTexto, estadoEntrega, hora, esHoy, lineasN, porRevisar, signo } from '../datos/logica';
+import type { Accion, Datos, Tono, Turno } from '../datos/tipos';
+import { ESTADO_CASO } from '../screens/Reclamacion';
+import { ESTADO_ROTURA } from '../screens/Rotura';
+import {
+  IconAlbaran, IconCaducidades, IconCantidades, IconCheck, IconChevronRight, IconEscanearBuscar, IconProducto, IconRecepcionar,
+  IconRecepciones, IconReclamacion, IconRotura,
+} from './icons';
+import { Estado, RADIUS } from './ui';
+
+type Ficha = NonNullable<Turno['fichas']>[number];
+
+const ICONO: Record<Accion['tipo'], typeof IconRotura> = {
+  rotura: IconRotura, contar: IconCantidades, recepcionar: IconRecepcionar, buscar: IconEscanearBuscar,
+  cantidades: IconCantidades, caducidades: IconCaducidades, reclamaciones: IconReclamacion, entregas: IconRecepciones,
+};
+
+const FILA = {
+  appearance: 'none' as const,
+  width: '100%',
+  minHeight: 60,
+  margin: 0,
+  boxSizing: 'border-box' as const,
+  padding: '10px 10px 10px 12px',
+  border: 0,
+  background: 'transparent',
+  color: 'inherit',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  textAlign: 'left' as const,
+  cursor: 'pointer',
+};
+
+const Icono = ({ fondo, color, children }: { fondo: string; color: string; children: ReactNode }) => (
+  <span style={{ width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: fondo, color }}>{children}</span>
+);
+
+const Textos = ({ titulo, detalle }: { titulo: string; detalle?: string }) => (
+  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <span style={{ font: '600 15px/1.25 var(--font-sans)' }}>{titulo}</span>
+    {detalle && <span style={{ font: '400 13px/1.3 var(--font-sans)', color: 'var(--muted-foreground)' }}>{detalle}</span>}
+  </span>
+);
+
+/** Something to do. Outlined and with its icon, so it is never taken for one of the person's
+ *  own messages, which are solid green. */
+export function TarjetaAccion({ accion, hecha, onClick }: { accion: Accion; hecha: boolean; onClick: () => void }) {
+  const Icon = hecha ? IconCheck : ICONO[accion.tipo];
+  const [titulo, detalle] = textoAccion(accion);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={hecha}
+      className="press-ghost"
+      style={{ ...FILA, border: `1.5px solid ${hecha ? 'var(--border)' : 'var(--primary)'}`, borderRadius: RADIUS, background: 'var(--card)', cursor: hecha ? 'default' : 'pointer' }}
+    >
+      <Icono fondo={hecha ? 'var(--muted)' : 'color-mix(in oklab, var(--primary) 12%, var(--card))'} color={hecha ? 'var(--muted-foreground)' : 'var(--primary)'}>
+        <Icon size={20} />
+      </Icono>
+      <Textos titulo={titulo} detalle={detalle} />
+      {hecha ? (
+        <Estado tono="apagado">Hecho</Estado>
+      ) : (
+        <span style={{ color: 'var(--primary)', display: 'flex' }}>
+          <IconChevronRight size={20} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+type Vista = { icono: typeof IconRotura; titulo: string; detalle?: string; estado?: string; tono?: Tono };
+const cuando = (iso: string) => (esHoy(iso) ? `hoy ${hora(iso)}` : diaTexto(iso));
+
+/** The record as it is now on the phone, not as it was when Alba named it. */
+function vista(f: Ficha, d: Datos): Vista {
+  const nada = { titulo: f.titulo, detalle: 'Ya no está en este móvil' };
+  switch (f.tipo) {
+    case 'entrega': {
+      const e = d.entregas.find((x) => x.id === f.id);
+      if (!e) return { icono: IconAlbaran, ...nada };
+      const s = estadoEntrega(e, d);
+      return { icono: IconAlbaran, titulo: e.proveedor || 'Proveedor sin nombre', detalle: [e.numero, e.lineas.length > 0 && lineasN(e.lineas.length), cuando(e.iniciada_at)].filter(Boolean).join(' · '), estado: s.texto, tono: s.tono };
+    }
+    case 'diferencia': {
+      const e = d.entregas.find((x) => x.lineas.some((l) => l.id === f.id));
+      const l = e?.lineas.find((x) => x.id === f.id);
+      if (!e || !l || l.contado === null) return { icono: IconCantidades, ...nada };
+      const abierta = porRevisar(e, l);
+      return { icono: IconCantidades, titulo: l.nombre, detalle: `${signo(l.contado - l.esperado)} · ${cantidad(l.contado)} de ${cantidad(l.esperado)} · ${e.proveedor}`, estado: abierta ? 'Sin revisar' : 'Revisada', tono: abierta ? 'alerta' : 'apagado' };
+    }
+    case 'producto': {
+      const p = d.productos.find((x) => x.id === f.id);
+      if (!p) return { icono: IconProducto, ...nada };
+      return { icono: IconProducto, titulo: p.nombre, detalle: p.visto ? `Última vez: ${cajasN(p.visto.cajas)} · ${cuando(p.visto.at)}` : 'Nadie ha anotado cuántas hay' };
+    }
+    case 'rotura': {
+      const r = d.roturas.find((x) => x.id === f.id);
+      if (!r) return { icono: IconRotura, ...nada };
+      return { icono: IconRotura, titulo: r.nombre, detalle: `${cajasN(r.cajas)} · ${r.motivo} · ${cuando(r.ocurrida_at)}`, estado: ESTADO_ROTURA[r.estado], tono: r.estado === 'pendiente' ? 'neutro' : 'apagado' };
+    }
+    case 'caso': {
+      const c = d.casos.find((x) => x.id === f.id);
+      if (!c) return { icono: IconReclamacion, ...nada };
+      const [estado, tono] = ESTADO_CASO[c.estado];
+      return { icono: IconReclamacion, titulo: c.proveedor, detalle: `${euros(c.importe)} · ${c.numero}`, estado, tono };
+    }
+    case 'tarea': {
+      const t = d.tareas.find((x) => x.id === f.id);
+      if (!t) return { icono: IconCaducidades, ...nada };
+      return { icono: IconCaducidades, titulo: t.producto, detalle: t.motivo, estado: t.estado === 'pendiente' ? '¿Cuántas quedan?' : 'Hecha', tono: t.estado === 'pendiente' ? 'alerta' : 'apagado' };
+    }
+  }
+}
+
+/** The records an answer talks about, in one card. */
+export function TarjetaFichas({ fichas, datos, onFicha }: { fichas: Ficha[]; datos: Datos; onFicha: (f: Ficha) => void }) {
+  return (
+    <div style={{ width: '100%', boxSizing: 'border-box', border: '1px solid var(--border)', borderRadius: RADIUS, background: 'var(--card)', overflow: 'hidden' }}>
+      {fichas.map((f, i) => {
+        const v = vista(f, datos);
+        const Icon = v.icono;
+        return (
+          <button key={f.tipo + f.id} type="button" onClick={() => onFicha(f)} className="press-ghost" style={{ ...FILA, borderTop: i ? '1px solid var(--border)' : 0 }}>
+            <Icono fondo="var(--muted)" color="var(--foreground)">
+              <Icon size={20} />
+            </Icono>
+            <Textos titulo={v.titulo} detalle={v.detalle} />
+            {v.estado && <Estado tono={v.tono ?? 'apagado'}>{v.estado}</Estado>}
+            <span style={{ color: 'var(--muted-foreground)', display: 'flex' }}>
+              <IconChevronRight size={18} />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

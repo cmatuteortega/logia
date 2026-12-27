@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { accionesValidas, cantidad, costeCaja, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
 import { cajasN, caducidades, contadoDe, danadoDe, derivar, diferencias, IMPUTA, porRevisar, signo } from '../datos/logica';
+import type { Charla } from '../datos/charlas';
 import type { Caso, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
 import { conLectura } from '../datos/lectura';
 import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, etiquetaDe, TIENDA } from './ejemplo';
@@ -46,7 +47,7 @@ function responder(q: string, d: Datos, u: Usuario): Turno {
       return p && { id: p.id, nombre: p.nombre, ean: p.eans[0] ?? '' };
     }, q),
   });
-  const de = (texto: string, fichas: Turno['fichas'] = []): Turno => ({ role: 'ai', text: texto, sample: true, fichas });
+  const de = (texto: string, fichas: Turno['fichas'] = []): Turno => ({ role: 'ai', text: texto, sample: true, fichas, sugerencias: ['¿Qué me falta por revisar?', '¿Qué caduca pronto?', '¿Qué productos tengo?'].filter((s) => s !== q) });
   if (/\b(rot[oa]s?|roto|romp|caid[oa]s?|aplastad)/.test(t)) {
     const numero = Number(t.match(/\d+/)?.[0]) || DICHOS.findIndex((w) => w && t.split(/\W+/).includes(w));
     const cajas = numero > 0 ? numero : undefined;
@@ -100,6 +101,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
   const [ops, setOps] = useState<Operacion[]>([]);
   const [casos, setCasos] = useState<Record<string, CasoGuardado>>(CASOS_INICIALES);
   const [correos, setCorreos] = useState(CORREOS);
+  const charlas = useRef(new Map<string, Charla>());
 
   const datos = useMemo(() => {
     const d = derivar(BASE, entregas, ops, usuario);
@@ -147,6 +149,12 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     guardarCorreo: async (c, correo) => setCorreos((m) => ({ ...m, [c.proveedor]: correo })),
     enlaces: async () => [],
     preguntar: async (q) => (await pausa(), responder(q, datos, usuario)),
+    resumir: async () => '',
+    charlas: {
+      todas: async () => [...charlas.current.values()],
+      guardar: async (c) => void charlas.current.set(c.id, c),
+      borrar: async (id) => void charlas.current.delete(id),
+    },
     reintentar: async () => {},
     olvidar: async () => {},
   };

@@ -8,7 +8,7 @@ import { IconConductor, IconEtiqueta } from '../components/icons';
 import { Aviso, Body, BotonVoz, Button, Campo, Desplegable, Footer, Foto, ListRow, PedirFoto, SectionTitle, Segmented } from '../components/ui';
 import { ErrorLectura, useFuente } from '../datos/fuente';
 import { IMPUTA, type Diferencia } from '../datos/logica';
-import type { Entrega, FotoRef, OrigenRotura } from '../datos/tipos';
+import type { Entrega, FotoRef, OrigenAlba, OrigenRotura } from '../datos/tipos';
 
 /** A breakage being filled in. */
 export type Borrador = {
@@ -28,6 +28,8 @@ export type Borrador = {
   fotos: FotoRef[];
   /** Set when it settles a difference: those boxes never entered the count. */
   diferencia?: Diferencia;
+  /** Set when Alba offered it. */
+  alba?: OrigenAlba;
 };
 
 type Props = {
