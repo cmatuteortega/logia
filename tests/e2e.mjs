@@ -130,10 +130,25 @@ await recorrido(async () => {
   await t.boton('Enviar');
   await t.ver(/Diferencias sin revisar: 1\. Aguacate Hass: llegaron 8 de 10/);
   await t.captura('08-alba');
-  await t.boton(/Huertas del Tajo · HT-88213/);
+  await t.boton('Revisar Aguacate Hass');
+  await t.ver('¿Qué ha pasado?');
+  await t.captura('09-diferencia-desde-alba');
+  await t.atras();
+  await t.page.getByLabel('Pregunta al asistente').fill('hay dos cajas de aguacate rotas');
+  await t.boton('Enviar');
+  await t.captura('09-alba-rotura');
+  await t.boton('Registrar rotura · Aguacate Hass · 2 cajas');
+  await t.ver('Caja aplastada');
+  assert.equal(await t.page.getByLabel('Cajas roturadas', { exact: true }).inputValue(), '2');
+  assert.equal((await deCentro('roturas')).length, 0, 'nothing is saved until the person says so');
+  await t.captura('09-rotura-desde-alba');
+  await t.boton('Cancelar');
+  await t.ver('Repásalo y confírmalo.');
+  await t.atras();
+  await t.boton(/Huertas del Tajo/);
   await t.ver('Por revisar');
   await t.captura('09-recepcion');
-  paso('Alba contesta con los datos de la tienda y lleva a la ficha');
+  paso('Alba contesta con los datos de la tienda, lleva a la ficha y prepara una rotura sin guardarla');
 
   // ---- Claim ---------------------------------------------------------------
   const o = await abrir({ persona: c.personas[2], viewport: { width: 1200, height: 860 } });

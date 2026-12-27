@@ -1,6 +1,6 @@
-import type { AlbaranLeido, LineaCaso, LineaLeida, Peticion } from '../../supabase/functions/_shared/reglas';
+import type { Accion, AlbaranLeido, LineaCaso, LineaLeida, Peticion } from '../../supabase/functions/_shared/reglas';
 
-export type { AlbaranLeido, Peticion };
+export type { Accion, AlbaranLeido, Peticion };
 
 export type Tono = 'activo' | 'alerta' | 'neutro' | 'apagado';
 
@@ -171,5 +171,8 @@ export type Turno = {
   sample?: boolean;
   /** Alba could not answer: shown, but not part of the conversation. */
   fallo?: boolean;
-  fichas?: { tipo: 'entrega' | 'rotura' | 'producto' | 'caso'; id: string; titulo: string }[];
+  /** What the answer talks about, to open it. A difference goes by the id of its line. */
+  fichas?: { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea'; id: string; titulo: string }[];
+  /** Where to do what the person asked for. Nothing is done until they confirm it there. */
+  acciones?: Accion[];
 };

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { costeCaja, euros, redactarReclamacion } from '../../supabase/functions/_shared/reglas';
+import { accionesValidas, cantidad, costeCaja, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
-import { caducidades, contadoDe, danadoDe, derivar, diferencias, IMPUTA, porRevisar, signo } from '../datos/logica';
+import { cajasN, caducidades, contadoDe, danadoDe, derivar, diferencias, IMPUTA, porRevisar, signo } from '../datos/logica';
 import type { Caso, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
 import { conLectura } from '../datos/lectura';
 import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, etiquetaDe, TIENDA } from './ejemplo';
@@ -31,9 +31,38 @@ function casosDe(d: Datos, guardados: Record<string, CasoGuardado>, correos: Rec
     });
 }
 
-function responder(q: string, d: Datos): Turno {
-  const t = q.toLowerCase();
+const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const DICHOS = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis'];
+
+/** The same kind of answers and buttons as the real one, from fixed rules instead of a model. */
+function responder(q: string, d: Datos, u: Usuario): Turno {
+  const t = plano(q);
+  const palabras = t.match(/[a-zñ]{4,}/g) ?? [];
+  const nombrados = d.productos.filter((p) => palabras.some((w) => plano(p.nombre).split(' ').includes(w.replace(/s$/, ''))));
+  const con = (turno: Turno, pedidas: AccionPedida[]): Turno => ({
+    ...turno,
+    acciones: accionesValidas(pedidas, { enTienda: !!u.tienda_id, oficina: u.oficina }, (id) => {
+      const p = d.productos.find((x) => x.id === id);
+      return p && { id: p.id, nombre: p.nombre, ean: p.eans[0] ?? '' };
+    }, q),
+  });
   const de = (texto: string, fichas: Turno['fichas'] = []): Turno => ({ role: 'ai', text: texto, sample: true, fichas });
+  if (/\b(rot[oa]s?|roto|romp|caid[oa]s?|aplastad)/.test(t)) {
+    const numero = Number(t.match(/\d+/)?.[0]) || DICHOS.findIndex((w) => w && t.split(/\W+/).includes(w));
+    const cajas = numero > 0 ? numero : undefined;
+    return con(
+      de(nombrados.length ? 'Te preparo el registro. Repásalo, añade una foto y confírmalo.' : 'Te abro el registro: dime ahí qué producto es y confírmalo.'),
+      (nombrados.length ? nombrados : [null]).map((p) => ({ tipo: 'rotura', producto: p?.id, cajas, observaciones: q })),
+    );
+  }
+  if (/(anadir|crear|nuevo|alta).*producto/.test(t)) return con(de('Escanea su código o escríbelo: si no tiene ficha, la creas ahí mismo.'), [{ tipo: 'buscar' }]);
+  if (/stock|producto|cuant[oa]s? (hay|queda|tengo)/.test(t) || (nombrados.length > 0 && !/caduc|lote/.test(t))) {
+    const vistos = (nombrados.length ? nombrados : d.productos).filter((p) => p.visto).slice(0, 3);
+    return de(
+      `${nombrados.length ? '' : `Hay ${cantidad(d.productos.length)} productos con ficha. `}Lo último que se vio, que no es un stock: ${vistos.map((p) => `${p.nombre}, ${cajasN(p.visto!.cajas)}`).join('; ')}.`,
+      vistos.map((p) => ({ tipo: 'producto', id: p.id, titulo: p.nombre })),
+    );
+  }
   if (t.includes('rotura')) {
     const pendientes = d.roturas.filter((r) => r.estado === 'pendiente');
     return de(
@@ -53,10 +82,10 @@ function responder(q: string, d: Datos): Turno {
     return de(`Hay ${abiertos.length} reclamaciones abiertas. La primera, a ${abiertos[0]?.proveedor ?? 'nadie'}, es de ${euros(abiertos[0]?.importe ?? 0)}.`);
   }
   const abiertas = diferencias(d).filter((x) => porRevisar(x.entrega, x.linea));
-  if (!abiertas.length) return de('No hay ninguna diferencia sin revisar.');
+  if (!abiertas.length) return con(de('No hay ninguna diferencia sin revisar.'), [{ tipo: 'recepcionar' }]);
   return de(
     `Tienes ${abiertas.length === 1 ? '1 diferencia' : `${abiertas.length} diferencias`} sin revisar: ${abiertas.map((x) => `${signo(x.linea.contado! - x.linea.esperado)} de ${x.linea.nombre}`).join(' y ')}.`,
-    abiertas.slice(0, 4).map((x) => ({ tipo: 'entrega', id: x.entrega.id, titulo: `${x.entrega.proveedor} · ${x.entrega.numero}` })),
+    abiertas.slice(0, 4).map((x) => ({ tipo: 'diferencia', id: x.linea.id, titulo: `Revisar ${x.linea.nombre}` })),
   );
 }
 
@@ -117,7 +146,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
       })),
     guardarCorreo: async (c, correo) => setCorreos((m) => ({ ...m, [c.proveedor]: correo })),
     enlaces: async () => [],
-    preguntar: async (q) => (await pausa(), responder(q, datos)),
+    preguntar: async (q) => (await pausa(), responder(q, datos, usuario)),
     reintentar: async () => {},
     olvidar: async () => {},
   };

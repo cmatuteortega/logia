@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, cifrasRespaldadas, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -30,6 +30,25 @@ test('un código de barras mal leído no pasa y una cifra inventada tampoco', ()
   const datos = 'Mango: llegaron 9 de 10. Por enviar: 1.248,50 €. Factura 05';
   for (const t of ['Faltó mango: 9 de 10.', 'Son 1248,50 €', 'Nada pendiente', 'La 5']) assert.ok(cifrasRespaldadas(t, datos), t);
   for (const t of ['Faltan 3 cajas', 'Son 1.249 €']) assert.ok(!cifrasRespaldadas(t, datos), t);
+});
+
+test('las cifras con letra cuentan igual, y las ambiguas solo para quien pregunta', () => {
+  assert.ok(cifrasRespaldadas('Son 2 cajas', 'hay dos leches rotas'));
+  assert.ok(cifrasRespaldadas('Hay una rotura y dos faltas', 'ROTURAS: 1. FALTAS: 2'));
+  assert.ok(cifrasRespaldadas('Mira una cosa', ''));
+  assert.ok(!cifrasRespaldadas('Hay siete roturas', 'ROTURAS: 1'));
+});
+
+test('Alba solo ofrece lo que esa persona puede hacer y no inventa cantidades', () => {
+  const p = (k) => (k === 'p1' ? { id: 'x', nombre: 'Leche', ean: '' } : undefined);
+  const tienda = { enTienda: true, oficina: false };
+  const rotura = { tipo: 'rotura', producto: 'p1', cajas: 3, motivo: 'Otro' };
+  const [a] = accionesValidas([rotura, rotura], tienda, p, 'se me han caído tres');
+  assert.deepEqual([a.producto_id, a.cajas, a.motivo], ['x', 3, null]);
+  assert.equal(accionesValidas([rotura, rotura], tienda, p, '').length, 1);
+  assert.equal(accionesValidas([rotura], tienda, p, 'se ha roto leche')[0].cajas, null);
+  assert.deepEqual(accionesValidas([rotura, { tipo: 'recepcionar' }, { tipo: 'reclamaciones' }], { enTienda: false, oficina: true }, p, ''), [{ tipo: 'reclamaciones' }]);
+  assert.deepEqual(accionesValidas([{ tipo: 'contar', producto: 'p9' }, { tipo: 'reclamaciones' }, null], tienda, p, ''), []);
 });
 
 test('una fecha que no existe o no se entiende queda sin leer', () => {

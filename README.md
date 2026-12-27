@@ -18,7 +18,7 @@ Supabase. Vercel only hosts the marketing landing.
 | Demo: the same screens over sample data, in memory | `src/demo/` |
 | Tables, permissions, amounts and history | `supabase/migrations/` |
 | Reading notes, labels and voice | `supabase/functions/leer` |
-| Alba: answers with the store's own data | `supabase/functions/alba` |
+| Alba: answers with the store's own data and opens the right screen | `supabase/functions/alba` |
 | Signing in with an employee badge | `supabase/functions/tarjeta` |
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
@@ -32,8 +32,11 @@ Supabase. Vercel only hosts the marketing landing.
 - **A person confirms.** A claim cannot be sent while one of its differences is unreviewed.
 - **The agent proposes.** It never sends, never confirms quantities and never writes a figure:
   amounts come from the database and the text around them is discarded if it contains any.
-- **Alba only looks things up.** Its questions run with the permissions of whoever asks, and
-  an answer with a figure that is not in the data is not shown.
+- **Alba looks things up and shows the way.** The model picks among fixed queries
+  (`supabase/functions/alba/herramientas.ts`), which run with the permissions of whoever asks; it
+  never writes SQL. To get something done it offers a button that opens the screen already filled
+  in, and nothing is saved until the person confirms it there. An answer with a figure that is not
+  in the data is sent back once and, if it is still wrong, not shown.
 - **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.
@@ -71,6 +74,10 @@ npx supabase db push
 npx supabase secrets set GEMINI_API_KEY=… AGENTE_SECRETO=…
 npx supabase functions deploy
 ```
+
+Both `db push` and `functions deploy` are needed for Alba: its queries use database functions.
+`GEMINI_MODEL_ALBA` is an optional secret to give Alba a stronger model than the one that reads
+notes and labels (`GEMINI_MODEL`).
 
 Then, once per project:
 

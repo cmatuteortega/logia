@@ -39,7 +39,7 @@ import {
   type Destino,
   type Diferencia as TDiferencia,
 } from './datos/logica';
-import type { Entrega, FotoRef, Linea, Turno } from './datos/tipos';
+import type { Accion, Entrega, FotoRef, Linea, Turno } from './datos/tipos';
 import { useRutas, type Ruta } from './hooks/useRutas';
 
 const LEIDOS_KEY = 'logia.leidos';
@@ -302,6 +302,54 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     setThinking(false);
   };
 
+  const irFicha = (f: NonNullable<Turno['fichas']>[number]) => {
+    if (f.tipo === 'entrega') irEntrega(f.id);
+    else if (f.tipo === 'diferencia') {
+      const d = diferencias(datos).find((x) => x.linea.id === f.id);
+      if (!d) flash('Esa diferencia ya no está en este móvil');
+      else if (porRevisar(d.entrega, d.linea)) irDiferencia(d);
+      else irEntrega(d.entrega.id);
+    } else ir({ s: f.tipo, id: f.id });
+  };
+
+  /** Opens where it is done, with what Alba understood filled in. Saving is up to the person. */
+  const irAccion = (a: Accion) => {
+    switch (a.tipo) {
+      case 'rotura': {
+        if (!enTienda) return;
+        const p = buscarProducto(datos.productos, { id: a.producto_id, ean: a.ean, nombre: a.nombre });
+        const ean = p?.eans[0] ?? a.ean;
+        prepararRotura({
+          origen: 'balda',
+          producto_id: p?.id ?? null,
+          ean,
+          nombre: p?.nombre ?? a.nombre,
+          porNombrar: !p,
+          sub: ean ? `EAN ${ean}` : 'Sin EAN',
+          // What was not said is left blank instead of taking one box for granted.
+          cajas: a.cajas,
+          observaciones: a.observaciones,
+          ...(a.motivo && { motivo: a.motivo }),
+        });
+        return ir({ s: 'roturaForm' });
+      }
+      case 'contar': {
+        const p = buscarProducto(datos.productos, { id: a.producto_id, nombre: a.nombre });
+        return p ? ir({ s: 'recuento', id: p.id }) : flash('Ese producto todavía no está en este móvil');
+      }
+      case 'recepcionar':
+        return enTienda ? camara('albaran') : undefined;
+      case 'buscar':
+        setAnalyzing(false);
+        return ir({ s: 'buscar' });
+      case 'entregas':
+        return ir({ s: 'hist' });
+      default:
+        setRev(({ cantidades: 'cant', caducidades: 'cad', reclamaciones: 'recl' } as const)[a.tipo]);
+        return ir({ s: 'revisar' });
+    }
+  };
+
   // ---- Lists -----------------------------------------------------------------
 
   const fila = (e: Entrega): FilaRecepcion => {
@@ -408,7 +456,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onDraft={setDraft}
             onSend={() => void send(draft)}
             onBack={volver}
-            onFicha={(f) => (f.tipo === 'entrega' ? irEntrega(f.id) : ir({ s: f.tipo, id: f.id }))}
+            onFicha={irFicha}
+            onAccion={irAccion}
           />
         );
 

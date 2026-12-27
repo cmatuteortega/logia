@@ -152,9 +152,97 @@ export function eanValido(t: string): boolean {
   return suma % 10 === 0;
 }
 
-/** Every figure in the assistant's answer has to be in what it was given. */
+const DICHOS: Record<string, number> = {
+  dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, docena: 12, trece: 13,
+  catorce: 14, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50,
+};
+/** These also mean "a" and "half": they count as a figure for whoever asks, not in an answer. */
+const AMBIGUOS: Record<string, number> = { un: 1, una: 1, uno: 1, medio: 0.5, media: 0.5 };
+
+const cifras = (t: string) =>
+  (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((c) => c.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace(/^0+(?=\d)/, ''));
+const palabras = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
+const conocidas = (t: string) =>
+  new Set([...cifras(t).flatMap((c) => [c, String(Number(c))]), ...palabras(t).flatMap((w) => DICHOS[w] ?? AMBIGUOS[w] ?? []).map(String)]);
+
+/** Every figure in the assistant's answer, written or spelled out, has to be in what it was given. */
 export function cifrasRespaldadas(respuesta: string, contexto: string): boolean {
-  const cifras = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).map((c) => c.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace(/^0+(?=\d)/, ''));
-  const conocidas = new Set(cifras(contexto).flatMap((c) => [c, String(Number(c))]));
-  return cifras(respuesta).every((c) => conocidas.has(c) || conocidas.has(String(Number(c))));
+  const si = conocidas(contexto);
+  return cifras(respuesta).every((c) => si.has(c) || si.has(String(Number(c)))) && palabras(respuesta).every((w) => !DICHOS[w] || si.has(String(DICHOS[w])));
+}
+
+// ---------------------------------------------------------------------------
+// What the assistant can offer. It never writes: a button opens the screen with what is already
+// known filled in, and the person confirms there.
+// ---------------------------------------------------------------------------
+
+export type Accion =
+  | { tipo: 'rotura'; producto_id: string | null; ean: string; nombre: string; cajas: number | null; motivo: string | null; observaciones: string }
+  | { tipo: 'contar'; producto_id: string; nombre: string }
+  | { tipo: 'recepcionar' | 'buscar' | 'cantidades' | 'caducidades' | 'reclamaciones' | 'entregas' };
+
+/** As the model asks for it: nothing in it is to be trusted. */
+export type AccionPedida = { tipo?: unknown; producto?: unknown; nombre?: unknown; cajas?: unknown; motivo?: unknown; observaciones?: unknown };
+export type ProductoVisto = { id: string; nombre: string; ean: string };
+
+const MAX_ACCIONES = 3;
+
+export const ACCIONES_TIENDA = ['rotura', 'contar', 'recepcionar'];
+export const accionesPara = (u: { enTienda: boolean; oficina: boolean }): string[] => [
+  ...(u.enTienda ? ACCIONES_TIENDA : []), 'buscar', 'cantidades', 'caducidades', 'entregas', ...(u.oficina ? ['reclamaciones'] : []),
+];
+
+/** Keeps what this person may do and what they really said. `dicho` is their side of the
+ *  conversation: a quantity that is not there is left for them to fill in. */
+export function accionesValidas(
+  pedidas: AccionPedida[],
+  u: { enTienda: boolean; oficina: boolean },
+  producto: (clave: string) => ProductoVisto | undefined,
+  dicho: string,
+): Accion[] {
+  const texto = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
+  const permitidas = accionesPara(u);
+  const dichas = conocidas(dicho);
+  const salida = new Map<string, Accion>();
+  for (const a of pedidas) {
+    const tipo = texto(a?.tipo);
+    if (!permitidas.includes(tipo)) continue;
+    const p = producto(texto(a.producto));
+    if (tipo === 'contar') {
+      if (p) salida.set(`contar ${p.id}`, { tipo, producto_id: p.id, nombre: p.nombre });
+    } else if (tipo === 'rotura') {
+      const nombre = p?.nombre ?? texto(a.nombre);
+      salida.set(`rotura ${p?.id ?? nombre.toLowerCase()}`, {
+        tipo,
+        producto_id: p?.id ?? null,
+        ean: p?.ean ?? '',
+        nombre,
+        cajas: typeof a.cajas === 'number' && a.cajas > 0 && dichas.has(String(a.cajas)) ? a.cajas : null,
+        motivo: MOTIVOS.includes(texto(a.motivo)) ? texto(a.motivo) : null,
+        observaciones: texto(a.observaciones),
+      });
+    } else salida.set(tipo, { tipo } as Accion);
+  }
+  return [...salida.values()].slice(0, MAX_ACCIONES);
+}
+
+export function textoAccion(a: Accion): string {
+  switch (a.tipo) {
+    case 'rotura':
+      return ['Registrar rotura', a.nombre, a.cajas && `${cantidad(a.cajas)} ${a.cajas === 1 ? 'caja' : 'cajas'}`].filter(Boolean).join(' · ');
+    case 'contar':
+      return `Contar ${a.nombre}`;
+    case 'recepcionar':
+      return 'Recepcionar una entrega';
+    case 'buscar':
+      return 'Escanear o buscar un producto';
+    case 'cantidades':
+      return 'Revisar diferencias';
+    case 'caducidades':
+      return 'Revisar caducidades';
+    case 'reclamaciones':
+      return 'Ver reclamaciones';
+    case 'entregas':
+      return 'Ver las entregas';
+  }
 }

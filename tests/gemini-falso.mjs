@@ -10,12 +10,6 @@ const linea = (nombre, cajas, importe, extra = {}) => ({ nombre, ean: '', lote: 
 export const EAN = '8437001234561';
 
 const RESPUESTAS = [
-  // Alba: repeats a fact it was given, with its identifier.
-  [/PREGUNTA\n/, (t) => {
-    const n = t.match(/DIFERENCIAS SIN REVISAR: (\d+)/)[1];
-    const [, id, resto] = t.match(/DIFERENCIAS SIN REVISAR: \d+\n\[(\w+)\] (.*?), Huertas/) ?? [];
-    return { respuesta: `Diferencias sin revisar: ${n}. ${resto ?? ''}`, fichas: id ? [id] : [] };
-  }],
   [/Extrae el albarán/, () => ({
     proveedor: 'Huertas del Tajo', numero: 'HT-88213', fecha: en(0), palets: 2,
     lineas: [
@@ -31,12 +25,27 @@ const RESPUESTAS = [
   [/primera frase|proveedor/, () => ({ entrada: 'Os escribimos porque la entrega de hoy llegó con faltas y con producto dañado.' })],
 ];
 
+/** Alba: looks one thing up and repeats what it was given, with its key. */
+function llamada({ contents }) {
+  const datos = contents.at(-1).parts[0].functionResponse?.response.datos;
+  if (!datos) return /rot[ao]s/.test(contents.at(-1).parts[0].text) ? ['buscar_productos', { texto: 'aguacate' }] : ['buscar_diferencias', {}];
+  const p = datos.match(/\[(p\d+)\] Aguacate/);
+  if (p) return ['responder', { respuesta: 'Repásalo y confírmalo.', acciones: [{ tipo: 'rotura', producto: p[1], cajas: 2, motivo: 'Caja aplastada' }] }];
+  const [, n, id, resto] = datos.match(/SIN REVISAR: (\d+)\n\[(\w+)\] (.*?), Huertas/);
+  return ['responder', { respuesta: `Diferencias sin revisar: ${n}. ${resto}`, fichas: [id] }];
+}
+
 export const peticiones = [];
 export const falso = () =>
   createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
-    const partes = JSON.parse(raw).contents[0].parts;
+    const cuerpo = JSON.parse(raw);
+    if (cuerpo.tools) {
+      const [name, args] = llamada(cuerpo);
+      return res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ functionCall: { name, args } }] } }] }));
+    }
+    const partes = cuerpo.contents[0].parts;
     const texto = partes.map((p) => p.text ?? '').join(' ');
     peticiones.push({ texto, mime: partes.find((p) => p.inlineData)?.inlineData.mimeType, bytes: partes.find((p) => p.inlineData)?.inlineData.data.length });
     const r = RESPUESTAS.find(([re]) => re.test(texto))?.[1](texto);

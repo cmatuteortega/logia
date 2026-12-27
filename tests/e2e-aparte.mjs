@@ -77,6 +77,11 @@ await recorrido(async () => {
   await d.page.getByLabel('Pregunta al asistente').fill('roturas');
   await d.boton('Enviar');
   await d.ver('Demostración · respuesta de ejemplo');
+  await d.page.getByLabel('Pregunta al asistente').fill('hay dos leches rotas');
+  await d.boton('Enviar');
+  await d.captura('23-demo-alba');
+  await d.boton(/^Registrar rotura · Leche fresca entera 1 l · 2 cajas/);
+  assert.equal(await d.page.getByLabel('Cajas roturadas', { exact: true }).inputValue(), '2');
   assert.ok(!d.pedidas.some((u) => u.includes('54321')), 'the demo never talks to the server');
   paso('la demostración funciona aparte, sin tocar el servidor');
 });

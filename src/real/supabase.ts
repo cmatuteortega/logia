@@ -122,6 +122,6 @@ export async function preguntarAlba(pregunta: string, antes: Turno[]): Promise<T
     body: { pregunta, antes: antes.filter((t) => !t.fallo).map(({ role, text }) => ({ role, text })) },
   });
   if (error) throw fallo(error);
-  const r = data as { texto: string; fichas: Turno['fichas'] };
-  return { role: 'ai', text: r.texto, fichas: r.fichas };
+  const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones'>;
+  return { role: 'ai', text: r.texto, fichas: r.fichas, acciones: r.acciones };
 }

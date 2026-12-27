@@ -37,26 +37,60 @@ const MODELO = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-lite-latest';
 
 export type Parte = { text: string } | { inlineData: { mimeType: string; data: string } };
 
-/** Asks Gemini for JSON. Throws on any doubt: a cut-off answer is not an answer. */
-export async function gemini<T>(sistema: string, partes: Parte[], schema: unknown): Promise<T> {
+type ParteModelo = { text?: string; thought?: boolean; functionCall?: Llamada };
+export type Llamada = { id?: string; name: string; args?: Record<string, unknown> };
+export type Mensaje = { role: 'user' | 'model'; parts: unknown[] };
+
+/** Throws on any doubt: a cut-off answer is not an answer. */
+async function generar(cuerpo: Record<string, unknown>, señal: AbortSignal, modelo = MODELO): Promise<ParteModelo[]> {
   const key = Deno.env.get('GEMINI_API_KEY');
   if (!key) throw new Error('GEMINI_API_KEY is not set');
-  const res = await fetch(`${GEMINI}/models/${MODELO}:generateContent`, {
+  const res = await fetch(`${GEMINI}/models/${modelo}:generateContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-    signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: sistema }] },
-      contents: [{ parts: partes }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
-    }),
+    signal: señal,
+    body: JSON.stringify(cuerpo),
   });
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const c = (await res.json()).candidates?.[0];
   if (c?.finishReason !== 'STOP') throw new Error(`Gemini stopped: ${c?.finishReason}`);
-  const texto = (c.content?.parts ?? [])
-    .filter((p: { thought?: boolean }) => !p.thought)
-    .map((p: { text?: string }) => p.text ?? '')
-    .join('');
-  return JSON.parse(texto) as T;
+  return c.content?.parts ?? [];
+}
+
+/** Asks Gemini for JSON. */
+export async function gemini<T>(sistema: string, partes: Parte[], schema: unknown): Promise<T> {
+  const r = await generar(
+    {
+      systemInstruction: { parts: [{ text: sistema }] },
+      contents: [{ parts: partes }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema },
+    },
+    AbortSignal.timeout(30_000),
+  );
+  return JSON.parse(r.filter((p) => !p.thought).map((p) => p.text ?? '').join('')) as T;
+}
+
+/** One step of a conversation with tools. The model always answers with calls, and its message
+ *  goes back untouched on the next step: it may carry signatures Gemini asks for. */
+export async function geminiFunciones(
+  sistema: string,
+  mensajes: Mensaje[],
+  funciones: { name: string }[],
+  solo: string[] | undefined,
+  señal: AbortSignal,
+): Promise<{ mensaje: Mensaje; llamadas: Llamada[] }> {
+  const parts = await generar(
+    {
+      systemInstruction: { parts: [{ text: sistema }] },
+      contents: mensajes,
+      tools: [{ functionDeclarations: funciones }],
+      toolConfig: { functionCallingConfig: { mode: 'ANY', ...(solo && { allowedFunctionNames: solo }) } },
+      generationConfig: { temperature: 0 },
+    },
+    señal,
+    Deno.env.get('GEMINI_MODEL_ALBA') || MODELO,
+  );
+  const llamadas = parts.flatMap((p) => (p.functionCall ? [p.functionCall] : []));
+  if (!llamadas.length) throw new Error('Gemini called no function');
+  return { mensaje: { role: 'model', parts }, llamadas };
 }

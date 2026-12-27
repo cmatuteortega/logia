@@ -23,7 +23,7 @@ npx vite preview --outDir "$tmp/dist" --port 4173 --strictPort --logLevel warn &
 for p in 9001 9002 9003 9004 4173; do timeout 30 bash -c "until (echo > /dev/tcp/localhost/$p) 2>/dev/null; do sleep .2; done"; done
 
 # One after the other: the agent's round is global, so they would answer for each other.
-node --test tests/reglas.test.mjs tests/base.test.mjs
+node --test tests/reglas.test.mjs tests/base.test.mjs tests/alba.test.mjs
 node tests/e2e.mjs & uno=$!
 node tests/e2e-aparte.mjs
 wait $uno

@@ -3,12 +3,13 @@ import UI from '../ds';
 import AIInputBar from '../components/AIInputBar';
 import Header from '../components/Header';
 import { Button, RADIUS } from '../components/ui';
+import { textoAccion } from '../../supabase/functions/_shared/reglas';
 import { useFuente } from '../datos/fuente';
-import type { Turno, Usuario } from '../datos/tipos';
+import type { Accion, Turno, Usuario } from '../datos/tipos';
 
 const greeting = (u: Usuario): Turno => ({
   role: 'ai',
-  text: `Hola ${u.nombre.split(' ')[0]}. Puedo consultar albaranes, discrepancias, caducidades${u.oficina ? ', reclamaciones' : ''} y roturas de ${u.tienda_id ? u.tienda : 'todas las tiendas'}.`,
+  text: `Hola ${u.nombre.split(' ')[0]}. Pregúntame qué toca hoy, por un producto, una entrega${u.oficina ? ', una reclamación' : ''} o una caducidad de ${u.tienda_id ? u.tienda : 'cualquier tienda'}.${u.tienda_id ? ' Y si se ha roto algo, cuéntamelo y te preparo el registro.' : ''}`,
 });
 
 type Props = {
@@ -20,9 +21,10 @@ type Props = {
   onSend: () => void;
   onBack: () => void;
   onFicha: (f: NonNullable<Turno['fichas']>[number]) => void;
+  onAccion: (a: Accion) => void;
 };
 
-export default function Chat({ usuario, messages, thinking, draft, onDraft, onSend, onBack, onFicha }: Props) {
+export default function Chat({ usuario, messages, thinking, draft, onDraft, onSend, onBack, onFicha, onAccion }: Props) {
   const { demo } = useFuente();
   const list = messages.length ? messages : [greeting(usuario)];
   const end = useRef<HTMLDivElement>(null);
@@ -71,6 +73,11 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
                 )}
                 {m.text}
               </div>
+              {m.acciones?.map((a, n) => (
+                <Button key={n} onClick={() => onAccion(a)} style={{ minHeight: 44, height: 'auto', padding: '10px 14px', fontSize: 14, maxWidth: '85%' }}>
+                  {textoAccion(a)}
+                </Button>
+              ))}
               {m.fichas?.map((f) => (
                 <Button key={f.tipo + f.id} onClick={() => onFicha(f)} variant="secondary" style={{ height: 44, padding: '0 14px', fontSize: 14, maxWidth: '85%' }}>
                   {f.titulo}
@@ -90,7 +97,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
             }}
           >
             <UI.Spinner />
-            Consultando recepciones…
+            Consultando…
           </div>
         )}
         <div ref={end} />
@@ -105,7 +112,7 @@ export default function Chat({ usuario, messages, thinking, draft, onDraft, onSe
           flexShrink: 0,
         }}
       >
-        <AIInputBar value={draft} onChange={onDraft} onSend={onSend} placeholder="Escribe tu pregunta" />
+        <AIInputBar value={draft} onChange={onDraft} onSend={onSend} placeholder="Pregunta o cuéntame qué pasa" />
       </div>
     </div>
   );
