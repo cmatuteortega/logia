@@ -1,5 +1,6 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js';
 import { ErrorLectura, type EtiquetaLeida, type RoturaLeida } from '../datos/fuente';
+import { PREFIJO_QR } from '../datos/tarjeta';
 import type { AlbaranLeido, Turno, Usuario } from '../datos/tipos';
 
 // Both values are public by design: the database decides what each session may see.
@@ -12,7 +13,6 @@ export const CONFIGURADA = !!URL && !!KEY;
 export const db = createClient(URL || 'http://sin-configurar.invalid', KEY || 'sin-configurar');
 
 const PERFIL_KEY = 'logia.usuario';
-const QR_PREFIX = 'logia:emp:';
 
 /** Kept on the phone so the app opens without coverage. It grants nothing by itself. */
 export function usuarioGuardado(): Usuario | null {
@@ -63,8 +63,8 @@ export async function entrarConClave(email: string, password: string): Promise<U
 /** Text of a scanned badge → session, or null when the code is not one of ours. */
 export async function entrarConTarjeta(texto: string): Promise<Usuario | null> {
   const t = texto.trim();
-  if (!t.startsWith(QR_PREFIX)) return null;
-  const { data, error } = await db.functions.invoke('tarjeta', { body: { codigo: t.slice(QR_PREFIX.length) } });
+  if (!t.startsWith(PREFIJO_QR)) return null;
+  const { data, error } = await db.functions.invoke('tarjeta', { body: { codigo: t.slice(PREFIJO_QR.length) } });
   if (error) {
     if (error instanceof FunctionsHttpError && (error.context as Response).status === 401) throw new Error('Esta tarjeta ya no sirve. Pide otra.');
     throw new Error(SIN_RED);

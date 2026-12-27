@@ -1,7 +1,7 @@
 // Sample warehouse for the demo: products, deliveries and breakages that refer to each other,
 // dated around today. Only the demo may import this file.
-import type { Fallo, LineaLeida } from '../../supabase/functions/_shared/reglas';
-import type { AlbaranLeido, Base, Entrega, Linea, ProductoBase, Resultado, Rotura, Usuario } from '../datos/tipos';
+import { AJUSTES, type Fallo, type LineaLeida } from '../../supabase/functions/_shared/reglas';
+import type { AlbaranLeido, Base, Entrega, Linea, ProductoBase, Persona, Resultado, Rotura, Usuario } from '../datos/tipos';
 
 const cuando = (dias: number, hhmm: string) => {
   const d = new Date();
@@ -99,9 +99,12 @@ export const BASE: Base = {
   ],
   casos: [],
   subidas: [{ id: 's-1', nombre: TOMATE.nombre, proveedor: 'Hortalizas del Sur', antes: 7.9, ahora: 8.7 }],
+  ajustes: AJUSTES,
   tiendas: { [TIENDA]: EMPRESA.tienda },
   personas: Object.fromEntries(EMPLEADOS.map((e) => [e.id, e.nombre])),
 };
+
+export const EQUIPO: Persona[] = EMPLEADOS.map((e) => ({ id: e.id, nombre: e.nombre, oficina: e.oficina, tienda_id: e.tienda_id, tarjeta_desde: e.oficina ? null : cuando(-90, '09:00') }));
 
 /** Claims already on their way when the demo starts. */
 export const CASOS_INICIALES: Record<string, { estado: 'enviada' | 'cobrada'; abono: string }> = {

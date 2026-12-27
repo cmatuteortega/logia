@@ -20,6 +20,7 @@ Supabase. Vercel only hosts the marketing landing.
 | Reading notes, labels and voice | `supabase/functions/leer` |
 | Alba: answers with the store's own data and opens the right screen | `supabase/functions/alba` |
 | Signing in with an employee badge | `supabase/functions/tarjeta` |
+| The office adds and removes store staff | `supabase/functions/equipo` |
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
 | Landing and its form | `landing/`, `api/leads.ts` (Vercel) |
@@ -41,6 +42,12 @@ Supabase. Vercel only hosts the marketing landing.
   is not uploaded. It is deleted after 30 days without use unless pinned. In a long one the model
   gets a summary plus the last turns, and a figure said over an hour ago has to be looked up again
   (`src/datos/charlas.ts`).
+- **The office sets its own rules.** Whoever has the `oficina` role gets a gear at the top of the
+  first screen: how much the agent asks for, which breakages are approved alone, when expiry is
+  asked about, the term to claim, from what rise a price is pointed out, supplier emails and store
+  staff with their badges. The rules are columns of `cadenas`, one set per chain, applied by the
+  database and kept in limits there; `AJUSTES` and `LIMITES` in `reglas.ts` have to match. Changing
+  them needs coverage and goes into `hechos`; phones pick them up with their next refresh.
 - **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.
@@ -79,7 +86,9 @@ npx supabase secrets set GEMINI_API_KEY=… AGENTE_SECRETO=…
 npx supabase functions deploy
 ```
 
-Both `db push` and `functions deploy` are needed for Alba: its queries use database functions.
+Push the database before handing out a new app: it reads columns an older one does not have, and
+without them nothing refreshes. Both `db push` and `functions deploy` are needed for Alba: its
+queries use database functions.
 `GEMINI_MODEL_ALBA` is an optional secret to give Alba a stronger model than the one that reads
 notes and labels (`GEMINI_MODEL`).
 
@@ -90,7 +99,9 @@ Then, once per project:
 2. Turn off public sign-ups in Authentication. Accounts are created with
    `scripts/alta-cliente.mjs`, which adds a chain, its stores and its people, and writes
    `tarjetas.html` with the QR badges to print. A badge opens a session by itself: treat it
-   as a password. Only store staff get one.
+   as a password. Only store staff get one. From then on the office adds store staff, replaces
+   lost badges and removes people from *Ajustes* → *Equipo y tarjetas*; office accounts are still
+   created by hand.
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as repository variables in GitHub
    Actions. Both are public values; the service role key must never leave the server.
 

@@ -9,8 +9,8 @@
 // also approves breakages and claims. Passwords are generated and printed once.
 //
 // Store staff also get a badge: `tarjetas.html`, one QR per person, ready to print. Whoever
-// has the card can sign in, so print it, delete the file and, if a card is lost, run
-//   update tarjetas set activa = false where perfil_id = '…';
+// has the card can sign in, so print it and delete the file. Lost cards and new store staff are
+// handled from the app, in Ajustes → Equipo y tarjetas.
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

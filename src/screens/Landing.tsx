@@ -1,5 +1,5 @@
 import AIInputBar from '../components/AIInputBar';
-import { IconBell, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
+import { IconAjustes, IconBell, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
 import { ActionRow, Vacio, Estado, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
 import type { FilaRecepcion } from './Recepciones';
 import type { Usuario } from '../datos/tipos';
@@ -22,6 +22,8 @@ type Props = {
   onDraft: (v: string) => void;
   onSend: () => void;
   onMenu: () => void;
+  /** Only for whoever runs the chain. */
+  onAjustes?: () => void;
   onNotif: () => void;
   onRecepcionar: () => void;
   onRevisar: () => void;
@@ -43,6 +45,11 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             {p.envio && <span style={{ color: p.envio.alerta ? 'var(--destructive)' : undefined }}> · {p.envio.texto}</span>}
           </div>
         </div>
+        {p.onAjustes && (
+          <IconButton onClick={p.onAjustes} label="Ajustes">
+            <IconAjustes />
+          </IconButton>
+        )}
         <IconButton onClick={p.onNotif} label={`Notificaciones, ${p.notifCount} nuevas`}>
           <IconBell />
           {p.notifCount > 0 && <span

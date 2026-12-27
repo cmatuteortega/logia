@@ -1,9 +1,9 @@
 import { elegirPeticiones } from '../../supabase/functions/_shared/reglas';
-import type { AlbaranLeido, Entrega, Linea } from './tipos';
+import type { AlbaranLeido, Control, Entrega, Linea } from './tipos';
 
 /** A note just read, ready to check: with what the agent asks for on each line. */
-export function conLectura(r: AlbaranLeido): Partial<Entrega> {
-  const peticiones = elegirPeticiones(r.lineas, r.historial);
+export function conLectura(r: AlbaranLeido, control?: Control): Partial<Entrega> {
+  const peticiones = elegirPeticiones(r.lineas, r.historial, control);
   return {
     proveedor: r.proveedor,
     numero: r.numero,

@@ -7,7 +7,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const APP = process.env.APP ?? 'http://localhost:4173';
 const CAPTURAS = process.env.CAPTURAS;
 const API = '**://127.0.0.1:54321/**';
-const FUNCIONES = { leer: 9001, agente: 9002, alba: 9003, tarjeta: 9004 };
+const FUNCIONES = { leer: 9001, agente: 9002, alba: 9003, tarjeta: 9004, equipo: 9005 };
 
 export const navegadores = [];
 export const navegador = async (videoFalso) => {

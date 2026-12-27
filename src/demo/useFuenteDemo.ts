@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { accionesValidas, cantidad, costeCaja, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
-import { cajasN, caducidades, contadoDe, danadoDe, derivar, diferencias, IMPUTA, porRevisar, signo } from '../datos/logica';
+import { cajasN, caducidades, contadoDe, danadoDe, derivar, diferencias, estadoRotura, IMPUTA, porRevisar, signo } from '../datos/logica';
 import type { Charla } from '../datos/charlas';
-import type { Caso, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
+import type { Ajustes, Caso, Control, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
 import { conLectura } from '../datos/lectura';
-import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, etiquetaDe, TIENDA } from './ejemplo';
+import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, TIENDA } from './ejemplo';
 
 type CasoGuardado = Partial<Pick<Caso, 'estado' | 'asunto' | 'cuerpo' | 'abono'>>;
 
@@ -26,7 +26,7 @@ function casosDe(d: Datos, guardados: Record<string, CasoGuardado>, correos: Rec
       const texto = redactarReclamacion({ proveedor: e.proveedor, numero: e.numero, fecha: e.fecha, tienda: u.tienda, cadena: u.cadena, importe, lineas });
       return [{
         id: e.id, entrega_id: e.id, estado: 'por_aprobar', importe, sin_precio: lineas.filter((l) => l.importe === null).length,
-        plazo: mas(e.cerrada_at!, 4), ...texto, abono: '', proveedor: e.proveedor, numero: e.numero, tienda: u.tienda, proveedor_id: e.proveedor,
+        plazo: mas(e.cerrada_at!, d.ajustes.reclamar_dias), ...texto, abono: '', proveedor: e.proveedor, numero: e.numero, tienda: u.tienda, proveedor_id: e.proveedor,
         correo: correos[e.proveedor] ?? '', lineas, fotos: e.fotos.filter((f) => f.tipo !== 'etiqueta'), ...guardados[e.id],
       }];
     });
@@ -90,9 +90,9 @@ function responder(q: string, d: Datos, u: Usuario): Turno {
   );
 }
 
-const nueva = (u: Usuario): Entrega => ({
+const nueva = (u: Usuario, control?: Control): Entrega => ({
   id: crypto.randomUUID(), tienda_id: TIENDA, creada_por: u.id, proveedor: '', numero: '', fecha: '', palets: null, marcada: false, estado: 'en_curso',
-  iniciada_at: new Date().toISOString(), cerrada_at: null, lineas: [], fotos: [], rev: 1, aqui: true, ilegible: false, error: null, ...conLectura(ALBARAN()),
+  iniciada_at: new Date().toISOString(), cerrada_at: null, lineas: [], fotos: [], rev: 1, aqui: true, ilegible: false, error: null, ...conLectura(ALBARAN(), control),
 });
 
 /** Same rules as the real app over sample data, in memory: closing the app starts it over. */
@@ -101,12 +101,14 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
   const [ops, setOps] = useState<Operacion[]>([]);
   const [casos, setCasos] = useState<Record<string, CasoGuardado>>(CASOS_INICIALES);
   const [correos, setCorreos] = useState(CORREOS);
+  const [ajustes, setAjustes] = useState<Ajustes>(BASE.ajustes);
+  const [equipo, setEquipo] = useState(EQUIPO);
   const charlas = useRef(new Map<string, Charla>());
 
   const datos = useMemo(() => {
-    const d = derivar(BASE, entregas, ops, usuario);
+    const d = derivar({ ...BASE, ajustes }, entregas, ops, usuario);
     return { ...d, casos: usuario.oficina ? casosDe(d, casos, correos, usuario) : [], subidas: usuario.oficina ? d.subidas : [] };
-  }, [entregas, ops, casos, correos, usuario]);
+  }, [entregas, ops, casos, correos, ajustes, usuario]);
 
   const guardarFoto: Fuente['guardarFoto'] = async (blob, tipo, linea_id) => {
     return { id: crypto.randomUUID(), tipo, ruta: URL.createObjectURL(blob), linea_id: linea_id ?? null };
@@ -120,7 +122,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     datos,
     cola: { pendientes: 0, errores: 0, online: true, rechazados: [] },
     async empezar(foto) {
-      const e = nueva(usuario);
+      const e = nueva(usuario, ajustes.control);
       if (foto) e.fotos = [await guardarFoto(foto, 'albaran')];
       await pausa();
       // The sample note is always the same one: a new reading replaces it.
@@ -140,13 +142,24 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     leerConteo: async () => Promise.reject(new ErrorLectura('ilegible')),
     leerRotura: async () => (await pausa(), { producto: 'Tomate pera 6 kg', cajas: 2, motivo: 'Caja aplastada', observaciones: 'Venían debajo del palet' }),
     transcribir: null,
-    hacer: async (rpc, args) => setOps((o) => [...o, { rpc, args, creada_at: new Date().toISOString() }]),
+    hacer: async (rpc, a) => {
+      // Decided once: changing the rule later does not touch the ones already registered.
+      const args = rpc === 'guardar_rotura' ? { p: { ...a.p, estado: estadoRotura(a.p.cajas, ajustes) } } : a;
+      setOps((o) => [...o, { rpc, args, creada_at: new Date().toISOString() }]);
+    },
     moverCaso: async (c, a, x = {}) =>
       setCasos((g) => ({
         ...g,
         [c.id]: { estado: a, asunto: x.texto_asunto ?? c.asunto, cuerpo: x.texto_cuerpo ?? c.cuerpo, abono: x.ref_abono ?? c.abono },
       })),
-    guardarCorreo: async (c, correo) => setCorreos((m) => ({ ...m, [c.proveedor]: correo })),
+    guardarCorreo: async (proveedor, correo) => setCorreos((m) => ({ ...m, [proveedor]: correo })),
+    guardarAjustes: async (c) => setAjustes((a) => ({ ...a, ...c })),
+    verProveedores: async () =>
+      [...new Set(datos.entregas.map((e) => e.proveedor))].filter(Boolean).sort().map((nombre) => ({ id: nombre, nombre, correo: correos[nombre] ?? '' })),
+    verEquipo: async () => equipo,
+    darAlta: async ({ id, nombre, tienda_id }) => setEquipo((es) => [...es, { id, nombre, tienda_id, oficina: false, tarjeta_desde: new Date().toISOString() }]),
+    nuevaTarjeta: async (id) => setEquipo((es) => es.map((e) => (e.id === id ? { ...e, tarjeta_desde: new Date().toISOString() } : e))),
+    darBaja: async (id) => setEquipo((es) => es.filter((e) => e.id !== id)),
     enlaces: async () => [],
     preguntar: async (q) => (await pausa(), responder(q, datos, usuario)),
     resumir: async () => '',

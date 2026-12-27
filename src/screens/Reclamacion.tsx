@@ -54,7 +54,7 @@ export default function Reclamacion({ caso, onBack, onHecho, onConfirmar, onRece
     setError(null);
     let texto = cuerpo;
     try {
-      if (correo.trim() !== caso.correo) await fuente.guardarCorreo(caso, correo.trim());
+      if (caso.proveedor_id && correo.trim() !== caso.correo) await fuente.guardarCorreo(caso.proveedor_id, correo.trim());
       if (caso.fotos.length && !fuente.demo && !cuerpo.includes('/storage/v1/object/sign/')) {
         const urls = await fuente.enlaces(caso.fotos, ENLACE_DIAS);
         texto = `${cuerpo}\n\nFotos (enlaces válidos ${ENLACE_DIAS} días):\n${urls.join('\n')}`;

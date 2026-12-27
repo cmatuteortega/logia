@@ -1,6 +1,7 @@
-// Two paths that do not need the AI: a delivery written by hand without coverage from beginning
-// to end, and the demo, which must never touch the server.
+// Paths that do not need the AI: a delivery written by hand without coverage from beginning to
+// end, the office changing its rules and its people, and the demo, which must never touch the server.
 import assert from 'node:assert/strict';
+import { readBarcodes } from 'zxing-wasm/reader';
 import { admin, cliente } from './local.mjs';
 import { abrir, hasta, paso, recorrido } from './navegador.mjs';
 
@@ -55,6 +56,79 @@ await recorrido(async () => {
   await m.ver('Todo está enviado');
   paso('recepción a mano, rotura en la descarga y revisión, todo sin cobertura');
 
+  // ---- The office sets the rules -------------------------------------------
+  assert.equal(await m.page.getByRole('button', { name: 'Ajustes' }).count(), 0, 'store staff have no settings');
+  const o = await abrir({ persona: c.personas[2] });
+  await o.boton('Ajustes');
+  await o.ver('Qué pide Alba al recibir');
+  assert.ok(await o.page.getByRole('button', { name: 'Guardar ajustes' }).isDisabled());
+  await o.boton('Mucho');
+  await o.boton('Añadir · Aprobar solas');
+  await o.boton('Añadir · Aprobar solas');
+  await o.boton('Quitar · Plazo para reclamar');
+  await o.captura('30-ajustes');
+  await o.boton('Guardar ajustes');
+  await o.ver('Ajustes guardados');
+  const { data: k } = await admin.from('cadenas').select('control, rotura_sola, reclamar_dias, subida_pct').eq('id', c.cadena.id).single();
+  assert.deepEqual(k, { control: 'mucho', rotura_sola: 2, reclamar_dias: 3, subida_pct: 2 });
+  await o.boton(/^Proveedores/);
+  await o.boton(/^Panadería Sol/);
+  await o.page.getByLabel('Correo del proveedor').fill('pan@');
+  assert.ok(await o.page.getByRole('button', { name: 'Guardar', exact: true }).isDisabled());
+  await o.page.getByLabel('Correo del proveedor').fill('pan@example.com');
+  await o.boton('Guardar', { exact: true });
+  await o.page.getByRole('button', { name: /^Panadería Sol pan@example.com/ }).waitFor();
+  await o.captura('31-proveedores');
+  await o.atras();
+
+  await m.page.reload();
+  await m.boton(/^Roturar/);
+  await m.boton(/^Producto en balda/);
+  await m.boton('Manual');
+  await m.page.getByLabel('Producto', { exact: true }).fill('Pan de molde');
+  await m.ver('Se aprueba sola');
+  await m.page.getByLabel('Cajas roturadas', { exact: true }).fill('3');
+  await m.ver('Necesita aprobación');
+  await m.page.getByLabel('Cajas roturadas', { exact: true }).fill('2');
+  await m.boton('Registrar rotura', { exact: true });
+  await hasta(async () => (await deCentro('roturas')).some((r) => r.cajas === 2 && r.estado === 'aprobada'), 'la rotura aprobada sola');
+  paso('la oficina cambia las reglas y la tienda trabaja con ellas');
+
+  // ---- And who works there -------------------------------------------------
+  await o.boton(/^Equipo y tarjetas/);
+  await o.ver('En las tiendas');
+  await o.captura('32-equipo');
+  await o.boton('Añadir a alguien');
+  await o.page.getByLabel('Nombre').fill('Nuria');
+  await o.boton('Tienda', { exact: true });
+  await o.boton('Centro', { exact: true });
+  await o.boton('Crear su tarjeta');
+  const qr = o.page.getByRole('img', { name: 'Tarjeta de Nuria' });
+  await qr.waitFor();
+  await o.captura('33-tarjeta');
+  const leer = async () => (await readBarcodes(await o.page.screenshot(), { formats: ['QRCode'] }))[0].text;
+  const entra = async (texto) =>
+    (await fetch('http://127.0.0.1:9004/', { method: 'POST', body: JSON.stringify({ codigo: texto.replace('logia:emp:', '') }) })).status;
+  const primera = await leer();
+  assert.match(primera, /^logia:emp:[\w-]{43}$/);
+  assert.equal(await entra(primera), 200, 'what is on the screen opens a session');
+  await o.boton('Hecho');
+  await o.boton(/^Nuria/);
+  await o.captura('34-persona');
+  await o.boton(/^Tarjeta nueva/);
+  await o.boton('Crear tarjeta');
+  await qr.waitFor();
+  assert.deepEqual([await entra(primera), await entra(await leer())], [401, 200]);
+  await o.boton('Hecho');
+  await o.boton(/^Nuria/);
+  await o.boton(/^Dar de baja/);
+  await o.captura('35-baja');
+  await o.boton('Quitar el acceso');
+  await o.ver('Nuria ya no puede entrar');
+  await o.ver('En las tiendas');
+  await o.page.getByRole('button', { name: /^Nuria/ }).waitFor({ state: 'detached' });
+  paso('alta con su tarjeta en pantalla, tarjeta nueva y baja');
+
   // ---- The demo stays apart ------------------------------------------------
   assert.ok(!m.pedidas.some((u) => /ejemplo|Demo/.test(u)), 'the real app does not load the sample data');
   const d = await abrir({});
@@ -87,6 +161,18 @@ await recorrido(async () => {
   await d.ver('Hecho');
   assert.ok(await d.page.getByRole('button', { name: /^Registrar rotura Leche/ }).isDisabled(), 'the same breakage is not registered twice');
   await d.captura('24-demo-alba-hecho');
+  await d.atras();
+  await d.boton('Ajustes');
+  await d.boton('Añadir · Aprobar solas');
+  await d.boton('Guardar ajustes');
+  await d.ver('Ajustes guardados');
+  await d.boton(/^Equipo y tarjetas/);
+  await d.boton('Añadir a alguien');
+  await d.page.getByLabel('Nombre').fill('Nuria');
+  await d.boton('Crear su tarjeta');
+  await d.ver('En la demostración esta tarjeta no abre nada.');
+  await d.boton('Hecho');
+  await d.page.getByRole('button', { name: /^Nuria/ }).waitFor();
   assert.ok(!d.pedidas.some((u) => u.includes('54321')), 'the demo never talks to the server');
   paso('la demostración funciona aparte, sin tocar el servidor');
 });

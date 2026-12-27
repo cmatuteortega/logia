@@ -37,10 +37,37 @@ export type Peticion = { tipo: 'contar' | 'caducidad' | 'foto'; motivo: string }
 
 export const MOTIVOS = ['Caja aplastada', 'Producto dañado', 'Cadena de frío', 'Falta mercancía', 'Merma'];
 
+/** How much the agent asks for on a delivery. */
+export type Control = 'poco' | 'normal' | 'mucho';
+
+/** The rules the office sets for its chain. The database applies them and keeps them in limits. */
+export type Ajustes = {
+  control: Control;
+  /** Breakages of up to this many boxes are approved without anybody looking at them. */
+  rotura_sola: number;
+  /** How many days before a lot expires the store is asked about it, and about how many a day. */
+  caducidad_dias: number;
+  caducidad_tareas: number;
+  /** Days to send a claim. */
+  reclamar_dias: number;
+  /** A box has to get this much dearer, in %, to be pointed out. */
+  subida_pct: number;
+};
+
+/** Same defaults and limits as the columns of `cadenas`. */
+export const AJUSTES: Ajustes = { control: 'normal', rotura_sola: 0, caducidad_dias: 2, caducidad_tareas: 5, reclamar_dias: 4, subida_pct: 2 };
+export const LIMITES: Record<Exclude<keyof Ajustes, 'control'>, [min: number, max: number]> = {
+  rotura_sola: [0, 10], caducidad_dias: [1, 7], caducidad_tareas: [0, 15], reclamar_dias: [1, 15], subida_pct: [1, 25],
+};
+
 /** Below this the app asks the person to check what was read. */
 export const CONFIANZA_MINIMA = 0.8;
-const MAX_PETICIONES = 4;
-const MAX_POR_TIPO = { contar: 2, foto: 1, caducidad: 2 };
+/** `caras`: how many of the dearest lines are counted even if nothing ever failed. */
+const TOPES: Record<Control, { total: number; caras: number; contar: number; foto: number; caducidad: number }> = {
+  poco: { total: 2, caras: 1, contar: 1, foto: 1, caducidad: 1 },
+  normal: { total: 4, caras: 1, contar: 2, foto: 1, caducidad: 2 },
+  mucho: { total: 8, caras: 3, contar: 4, foto: 2, caducidad: 4 },
+};
 
 export const claveProducto = (l: { ean: string; nombre: string }) => l.ean || l.nombre.toLowerCase();
 
@@ -49,13 +76,14 @@ export const costeCaja = (l: { esperado: number; precio: number | null; importe:
   l.importe !== null && l.esperado > 0 ? l.importe / l.esperado : l.precio;
 
 /** What to ask the person for, one thing per line at most. What failed last time goes first,
- *  then fresh goods without a date, then one of the dearest lines so that something is always
- *  counted. Few on purpose, or people stop looking; a doubtful reading is always asked about. */
-export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[]): Map<number, Peticion> {
+ *  then some of the dearest lines so that something is always counted, then fresh goods without a
+ *  date. Few on purpose, or people stop looking; a doubtful reading is always asked about. */
+export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[], control: Control = 'normal'): Map<number, Peticion> {
   const pedidas = new Map<number, Peticion>();
-  const quedan = { ...MAX_POR_TIPO };
+  const topes = TOPES[control];
+  const quedan = { ...topes };
   const pedir = (i: number, tipo: Peticion['tipo'], motivo: string) => {
-    if (pedidas.has(i) || pedidas.size >= MAX_PETICIONES || !quedan[tipo]) return;
+    if (pedidas.has(i) || pedidas.size >= topes.total || !quedan[tipo]) return;
     quedan[tipo] -= 1;
     pedidas.set(i, { tipo, motivo });
   };
@@ -68,8 +96,8 @@ export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[]): Map<
     if (f && f.faltaron > 0) pedir(i, 'contar', `La última vez ${f.faltaron === 1 ? 'faltó 1' : `faltaron ${cantidad(f.faltaron)}`}`);
     else if (f) pedir(i, 'foto', `La última vez ${f.danadas === 1 ? 'llegó 1 dañada' : `llegaron ${cantidad(f.danadas)} dañadas`}`);
   }
-  if (quedan.contar === MAX_POR_TIPO.contar)
-    for (const { i } of claras) if (quedan.contar === MAX_POR_TIPO.contar) pedir(i, 'contar', 'De lo más caro de la entrega');
+  for (const { i } of claras)
+    if (topes.contar - quedan.contar < topes.caras) pedir(i, 'contar', 'De lo más caro de la entrega');
   for (const { l, i } of claras) if (l.fresco && !l.caducidad) pedir(i, 'caducidad', 'Es fresco y el albarán no trae la fecha');
   lineas.forEach((l, i) => {
     if (dudosa(l)) pedidas.set(i, { tipo: 'contar', motivo: 'No se lee bien en el albarán' });

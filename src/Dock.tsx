@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MOTIVOS } from '../supabase/functions/_shared/reglas';
 import Shell, { Column, useWide } from './components/Shell';
 import { MENU_WIDTH, MenuSheet, NotifSheet, Toast } from './components/overlays';
+import Ajustes from './screens/Ajustes';
 import Buscar from './screens/Buscar';
 import Camera from './screens/Camera';
 import Charlas from './screens/Charlas';
@@ -9,10 +10,12 @@ import Chat from './screens/Chat';
 import Cola from './screens/Cola';
 import DatosAlbaran from './screens/DatosAlbaran';
 import Diferencia from './screens/Diferencia';
+import Equipo from './screens/Equipo';
 import Landing, { type Seccion } from './screens/Landing';
 import LineaForm from './screens/LineaForm';
 import Lineas from './screens/Lineas';
 import Producto from './screens/Producto';
+import Proveedores from './screens/Proveedores';
 import Recepcion from './screens/Recepcion';
 import Recepciones, { type FilaRecepcion, type RecepcionesTab } from './screens/Recepciones';
 import Reclamacion from './screens/Reclamacion';
@@ -33,6 +36,7 @@ import {
   diferencias,
   esHoy,
   estadoEntrega,
+  estadoRotura,
   hora,
   lineasN,
   porRevisar,
@@ -293,7 +297,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       }));
     if (diferencia) await fuente.hacer('revisar_linea', { linea: diferencia.linea.id, resultado: 'rotura', hay: null, rotas: cajas });
     quitar(['roturaForm', 'roturaOrigen', 'diferencia']);
-    flash('Rotura registrada · pendiente de aprobación');
+    flash(estadoRotura(cajas, datos.ajustes) === 'aprobada' ? 'Rotura registrada' : 'Rotura registrada · pendiente de aprobación');
   };
 
   // ---- Assistant -------------------------------------------------------------
@@ -417,6 +421,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
         send(draft);
       }}
       onMenu={() => setMenu(true)}
+      onAjustes={usuario.oficina ? () => abrir({ s: 'ajustes' }) : undefined}
       onNotif={() => setNotif(true)}
       onRecepcionar={() => {
         // The side menu stays on screen: a second tap must not restart the scan in hand.
@@ -454,6 +459,19 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
       case 'hist':
         return recepciones(volver);
+
+      case 'ajustes':
+        return (
+          usuario.oficina && (
+            <Ajustes onBack={volver} onEquipo={() => ir({ s: 'equipo' })} onProveedores={() => ir({ s: 'proveedores' })} onHecho={flash} />
+          )
+        );
+
+      case 'equipo':
+        return usuario.oficina && <Equipo onBack={volver} onHecho={flash} />;
+
+      case 'proveedores':
+        return usuario.oficina && <Proveedores onBack={volver} onHecho={flash} />;
 
       case 'cola':
         return <Cola onBack={volver} />;

@@ -3,7 +3,7 @@
 // that opens the right screen, already filled in, for the person to confirm.
 // A figure that is not in what was looked up is not shown.
 import { accionesValidas, cifrasRespaldadas, sugerenciasValidas, type AccionPedida } from '../_shared/reglas.ts';
-import { clienteDe, gemini, geminiFunciones, json, servir, type Mensaje } from '../_shared/servidor.ts';
+import { clienteDe, gemini, geminiFunciones, json, servir, usuarioDe, type Mensaje } from '../_shared/servidor.ts';
 import { fecha, herramientas, hoy, type Perfil } from './herramientas.ts';
 
 const SISTEMA =
@@ -38,12 +38,6 @@ const PLAZO_MS = 45_000;
 /** Figures from longer ago than this have to be looked up again. */
 const RECIENTE_MS = 3_600_000;
 const NO_SEGURA = 'No quiero darte una cifra equivocada.';
-
-/** The database has already checked the signature of this token: `mi_cadena` answered. */
-const usuarioDe = (req: Request): string => {
-  const cuerpo = (req.headers.get('authorization') ?? '').split('.')[1] ?? '';
-  return JSON.parse(atob(cuerpo.replace(/-/g, '+').replace(/_/g, '/'))).sub;
-};
 
 type Turno = { role: 'user' | 'model'; text: string; reciente: boolean };
 const leerTurnos = (v: unknown, max: number): Turno[] =>

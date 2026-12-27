@@ -26,11 +26,13 @@ import {
   ScanSearch,
   ReceiptEuro,
   Search,
+  Settings,
   SquarePen,
   Trash2,
   TriangleAlert,
   Truck,
   UserRound,
+  UsersRound,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -68,6 +70,8 @@ export const IconBell = icon(Bell);
 export const IconCheck = icon(Check);
 export const IconChevronDown = icon(ChevronDown);
 export const IconChevronRight = icon(ChevronRight);
+export const IconAjustes = icon(Settings);
+export const IconEquipo = icon(UsersRound);
 export const IconCuenta = icon(UserRound);
 export const IconFlag = icon(Flag);
 export const IconFoto = icon(ImagePlus);

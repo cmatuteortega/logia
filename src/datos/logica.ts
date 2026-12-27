@@ -2,7 +2,7 @@
 // tell the same story from the same rules.
 import { cantidad } from '../../supabase/functions/_shared/reglas';
 import type { EstadoCola } from './fuente';
-import type { Base, Caso, Datos, Entrega, Linea, Operacion, Producto, ProductoBase, Resultado, Rotura, Tono, Usuario } from './tipos';
+import type { Ajustes, Base, Caso, Datos, Entrega, Linea, Operacion, Producto, ProductoBase, Resultado, Rotura, Tono, Usuario } from './tipos';
 
 // ---------------------------------------------------------------------------
 // Words
@@ -28,6 +28,9 @@ export const textoDiferencia = (esperado: number, real: number) => {
 export const signo = (n: number) => (n > 0 ? `+${cantidad(n)}` : n < 0 ? `−${cantidad(-n)}` : '0');
 
 export const IMPUTA: Record<Rotura['origen'], string> = { conductor: 'transportista', balda: 'almacén', descarga: 'proveedor' };
+
+/** How a breakage starts. The office may have chosen not to look at the small ones. */
+export const estadoRotura = (cajas: number, a: Ajustes): Rotura['estado'] => (cajas <= a.rotura_sola ? 'aprobada' : 'pendiente');
 
 export type EstadoTexto = { texto: string; tono: Tono };
 
@@ -126,7 +129,7 @@ function aplicar(d: Base, op: Operacion, u: Usuario): Base {
     case 'guardar_rotura': {
       if (d.roturas.some((r) => r.id === a.p.id)) return d;
       const [base, producto_id] = a.p.es_producto === false ? [d, null] : conProducto(d, a.p);
-      return { ...base, roturas: [{ ...a.p, producto_id, tienda_id: u.tienda_id, creada_por: u.id, estado: 'pendiente' }, ...d.roturas] };
+      return { ...base, roturas: [{ ...a.p, producto_id, tienda_id: u.tienda_id, creada_por: u.id, estado: a.p.estado ?? estadoRotura(a.p.cajas, d.ajustes) }, ...d.roturas] };
     }
     case 'decidir_rotura':
       return {

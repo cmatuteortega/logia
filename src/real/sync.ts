@@ -40,9 +40,11 @@ async function leerPendientes(u: string) {
     const ref = e.fotos.find((f) => f.tipo === 'albaran');
     const foto = ref && (await una('fotos', ref.id));
     if (!foto) continue;
+    // The copy on this phone may be from before there were any rules.
+    const control = (await una('copia', u))?.base.ajustes?.control;
     try {
       const r = await leer('albaran', { imagen: foto.blob });
-      await editar(e.id, (x) => (x.estado === 'por_leer' ? conLectura(r) : {}));
+      await editar(e.id, (x) => (x.estado === 'por_leer' ? conLectura(r, control) : {}));
     } catch (err) {
       if (err instanceof ErrorLectura && err.fallo === 'ilegible') await editar(e.id, () => ({ ilegible: true }));
       else throw new SinConexion();

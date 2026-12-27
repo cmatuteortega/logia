@@ -7,7 +7,7 @@ import { StepperRow } from '../components/Stepper';
 import { IconConductor, IconEtiqueta } from '../components/icons';
 import { Aviso, Body, BotonVoz, Button, Campo, Desplegable, Footer, Foto, ListRow, PedirFoto, SectionTitle, Segmented } from '../components/ui';
 import { ErrorLectura, useFuente } from '../datos/fuente';
-import { IMPUTA, type Diferencia } from '../datos/logica';
+import { cajasN, estadoRotura, IMPUTA, type Diferencia } from '../datos/logica';
 import type { Entrega, FotoRef, OrigenAlba, OrigenRotura } from '../datos/tipos';
 
 /** A breakage being filled in. */
@@ -51,6 +51,8 @@ export default function RoturaForm({ b, onCambiar, onProducto, onBack, onSave }:
   const [camara, setCamara] = useState(false);
   const [oyendo, setOyendo] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const { ajustes } = fuente.datos;
+  const sola = !!b.cajas && estadoRotura(b.cajas, ajustes) === 'aprobada';
   const dePie = !!b.producto_id && b.origen !== 'descarga' && !b.entrega;
 
   const conVoz = async (audio: Blob | null) => {
@@ -174,8 +176,10 @@ export default function RoturaForm({ b, onCambiar, onProducto, onBack, onSave }:
         </div>
 
         <UI.Alert style={{ fontSize: 13, padding: '12px 14px' }}>
-          <UI.AlertTitle>Necesita aprobación</UI.AlertTitle>
-          <UI.AlertDescription>La aprueba el responsable; sin cobertura, espera en la cola.</UI.AlertDescription>
+          <UI.AlertTitle>{sola ? 'Se aprueba sola' : 'Necesita aprobación'}</UI.AlertTitle>
+          <UI.AlertDescription>
+            {sola ? `Hasta ${cajasN(ajustes.rotura_sola)} no hace falta que la mire nadie.` : 'La aprueba el responsable; sin cobertura, espera en la cola.'}
+          </UI.AlertDescription>
         </UI.Alert>
       </Body>
 

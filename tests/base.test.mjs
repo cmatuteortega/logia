@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
+import { AJUSTES, LIMITES } from '../supabase/functions/_shared/reglas.ts';
 import { admin, ANON, cliente, URL } from './local.mjs';
 
 let a, b;
@@ -249,6 +250,121 @@ test('se espera a quien suele venir el mismo día de la semana', async () => {
   assert.deepEqual(data.map((x) => [x.proveedor, x.veces, x.semanas, x.lineas]), [['Pan Diario', 3, 3, 1]]);
   await viene('Pan Diario', 0);
   assert.deepEqual((await c.marta.rpc('entregas_esperadas')).data, [], 'it has already come');
+});
+
+test('los ajustes de fábrica y sus límites son los de reglas.ts', async () => {
+  const leer = async (q) => (await q.from('cadenas').select(Object.keys(AJUSTES).join()).single()).data;
+  assert.deepEqual(await leer(b.marta), AJUSTES);
+  const poner = (q, p) => q.rpc('guardar_ajustes', { p });
+  assert.ok((await poner(b.marta, { rotura_sola: 5 })).error, 'only the office');
+  assert.ok((await b.ana.from('cadenas').update({ rotura_sola: 5 }).eq('id', b.cadena.id)).error);
+  for (const [k, [min, max]] of Object.entries(LIMITES)) {
+    for (const v of [min, max]) assert.equal((await poner(b.ana, { [k]: v })).error, null, `${k} ${v}`);
+    for (const v of [min - 1, max + 1]) assert.ok((await poner(b.ana, { [k]: v })).error, `${k} ${v}`);
+  }
+  assert.ok((await poner(b.ana, { control: 'nada' })).error);
+  await poner(b.ana, AJUSTES);
+  assert.deepEqual(await leer(b.marta), AJUSTES);
+  assert.deepEqual(await leer(a.marta), AJUSTES, 'another chain keeps its own');
+  const cuantos = async () => (await b.ana.from('hechos').select('datos').eq('tipo', 'ajustes').order('id')).data;
+  const antes = (await cuantos()).length;
+  await poner(b.ana, AJUSTES);
+  assert.equal((await cuantos()).length, antes, 'saving the same leaves no trace');
+  await poner(b.ana, { reclamar_dias: 9 });
+  const { datos } = (await cuantos()).at(-1);
+  assert.deepEqual([datos.antes.reclamar_dias, datos.ahora.reclamar_dias], [4, 9]);
+});
+
+test('la base aplica los ajustes de cada cadena', async () => {
+  const c = await cliente('ajustes');
+  await c.ana.rpc('guardar_ajustes', { p: { rotura_sola: 2, reclamar_dias: 10, subida_pct: 25, caducidad_dias: 5, caducidad_tareas: 2 } });
+  const rota = (cajas) => ({ id: randomUUID(), origen: 'balda', nombre: 'Aguacate', ean: '', motivo: 'Merma', cajas, ocurrida_at: new Date().toISOString(), fotos: [] });
+  const [poca, mucha] = [rota(2), rota(2.5)];
+  for (const p of [poca, mucha, poca]) assert.equal((await ops(c.marta, 'guardar_rotura', { p })).error, null);
+  const estado = async (r) => (await c.marta.from('roturas').select('estado, decidida_por').eq('id', r.id)).data;
+  assert.deepEqual(await estado(poca), [{ estado: 'aprobada', decidida_por: null }]);
+  assert.deepEqual(await estado(mucha), [{ estado: 'pendiente', decidida_por: null }]);
+  const { data: h } = await c.ana.from('hechos').select('tipo, autor, motivo').eq('entidad_id', poca.id).order('id');
+  assert.deepEqual(h.map((x) => x.tipo), ['rotura', 'rotura_aprobada']);
+  assert.deepEqual([h[1].autor, h[1].motivo], [null, 'Se aprueban solas hasta 2 cajas']);
+
+  const e = entrega({ cerrada_at: '2026-12-01T10:00:00Z', lineas: [linea({ contado: 9 })] });
+  await guardar(c.marta, e);
+  assert.equal((await caso(e.id))[0].plazo, '2026-12-11');
+  for (const importe of [100, 120, 160]) await guardar(c.marta, entrega({ proveedor: 'Lácteos', lineas: [linea({ nombre: 'Yogur', importe })] }));
+  const { data: subidas } = await c.ana.from('subidas_precio').select('antes, ahora');
+  assert.deepEqual(subidas, [{ antes: 12, ahora: 16 }], '20 % is not enough, 33 % is');
+
+  await guardar(c.luis, entrega({ lineas: [5, 6, 5, 5].map((n, i) => linea({ nombre: `P${i}`, caducidad: dia(n), importe: 10 + i })) }));
+  await admin.rpc('preparar_dia');
+  const { data: tareas } = await c.luis.from('tareas').select('producto, motivo').order('producto');
+  assert.deepEqual(tareas.map((t) => t.producto), ['P2', 'P3']);
+  assert.match(tareas[0].motivo, /^Caduca en [45] días/);
+});
+
+test('la oficina da de alta, cambia la tarjeta y da de baja', async () => {
+  const c = await cliente('equipo');
+  const llamar = async (fn, puerto, q, body) => {
+    const token = q ? (await q.auth.getSession()).data.session.access_token : ANON;
+    return fetch(`http://127.0.0.1:${puerto}/`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status);
+  };
+  const equipo = (q, body) => llamar('equipo', 9005, q, body);
+  const nueva = () => {
+    const codigo = randomBytes(32).toString('base64url');
+    return { codigo, huella: createHash('sha256').update(codigo).digest('hex') };
+  };
+  /** Status of the badge function, and the session it opens. */
+  const entrar = async (codigo) => {
+    const r = await fetch('http://127.0.0.1:9004/', { method: 'POST', body: JSON.stringify({ codigo }) });
+    if (!r.ok) return null;
+    const q = createClient(URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } });
+    assert.equal((await q.auth.verifyOtp({ token_hash: (await r.json()).token_hash, type: 'magiclink' })).error, null);
+    return q;
+  };
+
+  const una = nueva();
+  const alta = { accion: 'alta', id: randomUUID(), nombre: ' Nuria ', tienda_id: c.centro, huella: una.huella };
+  assert.equal(await equipo(null, alta), 403);
+  assert.equal(await equipo(c.marta, alta), 403, 'store staff cannot');
+  assert.equal(await equipo(c.ana, { ...alta, tienda_id: b.centro }), 400, 'nor into another chain');
+  assert.equal(await equipo(c.ana, { ...alta, nombre: ' ' }), 400);
+  assert.equal((await admin.auth.admin.getUserById(alta.id)).data.user, null, 'and no account is left behind');
+  assert.equal(await equipo(c.ana, alta), 200);
+  assert.equal(await equipo(c.ana, alta), 200, 'the answer got lost and it is sent again');
+  const lista = async (q) => (await q.rpc('equipo')).data.map((p) => [p.nombre, p.oficina, !!p.tarjeta_desde]);
+  assert.deepEqual(await lista(c.ana), [['Ana', true, false], ['Luis', false, true], ['Marta', false, true], ['Nuria', false, true]]);
+  assert.deepEqual(await lista(c.marta), []);
+  assert.ok((await c.ana.rpc('alta_persona', { quien: c.accesos[2].id, persona: alta.id, nombre_persona: 'X', en_tienda: c.centro, resumen: una.huella })).error);
+
+  const nuria = await entrar(una.codigo);
+  const e = entrega();
+  assert.equal((await guardar(nuria, e)).error, null);
+
+  const otra = nueva();
+  const cambiar = (q, persona, resumen) => q.rpc('nueva_tarjeta', { persona, resumen });
+  assert.ok((await cambiar(c.marta, alta.id, otra.huella)).error);
+  assert.ok((await cambiar(a.ana, alta.id, otra.huella)).error, 'another chain');
+  assert.ok((await cambiar(c.ana, c.accesos[2].id, otra.huella)).error, 'the office signs in with a password');
+  for (let i = 0; i < 2; i++) assert.equal((await cambiar(c.ana, alta.id, otra.huella)).error, null);
+  assert.equal(await entrar(una.codigo), null, 'the lost one no longer works');
+  assert.ok(await entrar(otra.codigo));
+
+  const baja = { accion: 'baja', id: alta.id };
+  assert.equal(await equipo(c.marta, baja), 403);
+  assert.equal(await equipo(a.ana, baja), 403, 'another chain');
+  assert.equal(await equipo(c.ana, { ...baja, id: c.accesos[2].id }), 403, 'nor the office itself');
+  for (let i = 0; i < 2; i++) assert.equal(await equipo(c.ana, baja), 200);
+  assert.equal(await entrar(otra.codigo), null);
+  assert.deepEqual((await nuria.from('entregas').select('id')).data, [], 'the session that was open sees nothing');
+  assert.deepEqual((await nuria.from('perfiles').select('id')).data, []);
+  assert.ok((await guardar(nuria, entrega())).error, 'nor writes');
+  assert.ok((await nuria.auth.refreshSession()).error, 'nor lasts');
+  assert.ok((await cambiar(c.ana, alta.id, nueva().huella)).error, 'nor comes back with a badge');
+  assert.equal((await lista(c.ana)).length, 3);
+  const { data: quien } = await c.ana.from('perfiles').select('nombre').eq('id', alta.id).single();
+  assert.equal(quien.nombre, 'Nuria', 'the history keeps the name');
+  const { data: h } = await c.ana.from('hechos').select('tipo').eq('entidad_id', alta.id).order('id');
+  assert.deepEqual(h.map((x) => x.tipo), ['persona_alta', 'tarjeta_nueva', 'persona_baja']);
 });
 
 test('la landing solo puede añadir solicitudes, y nadie las lee desde fuera', async () => {

@@ -1,6 +1,6 @@
-import type { Accion, AlbaranLeido, LineaCaso, LineaLeida, Peticion } from '../../supabase/functions/_shared/reglas';
+import type { Accion, Ajustes, AlbaranLeido, Control, LineaCaso, LineaLeida, Peticion } from '../../supabase/functions/_shared/reglas';
 
-export type { Accion, AlbaranLeido, Peticion };
+export type { Accion, Ajustes, AlbaranLeido, Control, Peticion };
 
 export type Tono = 'activo' | 'alerta' | 'neutro' | 'apagado';
 
@@ -133,6 +133,11 @@ export type Caso = {
   fotos: FotoRef[];
 };
 
+/** Somebody who can sign in. Only store staff carry a badge. */
+export type Persona = { id: string; nombre: string; oficina: boolean; tienda_id: string | null; tarjeta_desde: string | null };
+
+export type Proveedor = { id: string; nombre: string; correo: string };
+
 export type Subida = { id: string; nombre: string; proveedor: string; antes: number; ahora: number };
 
 /** What the server knows, as last seen by this phone. */
@@ -145,6 +150,7 @@ export type Base = {
   esperadas: Esperada[];
   casos: Caso[];
   subidas: Subida[];
+  ajustes: Ajustes;
   tiendas: Record<string, string>;
   personas: Record<string, string>;
 };

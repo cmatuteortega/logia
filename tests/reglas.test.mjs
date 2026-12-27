@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, cifrasRespaldadas, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, AJUSTES, cifrasRespaldadas, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, LIMITES, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -22,6 +22,18 @@ test('como mucho cuatro peticiones, sin contar lo que no se lee', () => {
   const historial = frescas.map((x) => ({ clave: x.nombre.toLowerCase(), faltaron: 1, danadas: 0 }));
   assert.equal(pide(frescas, historial).length, 4);
   assert.equal(pide(frescas.map((x) => ({ ...x, confianza: 0.1 }))).length, 12);
+});
+
+test('la oficina elige cuánto pide el agente, y siempre se cuenta algo', () => {
+  const lineas = Array.from({ length: 12 }, (_, i) => l(`F${i}`, i + 1, { fresco: true }));
+  const tipos = (control, historial = []) => [...elegirPeticiones(lineas, historial, control).values()].map((p) => p.tipo).sort();
+  assert.deepEqual(tipos('poco'), ['caducidad', 'contar']);
+  assert.deepEqual(tipos('normal'), tipos(undefined));
+  assert.deepEqual(tipos('mucho'), [...Array(4).fill('caducidad'), ...Array(3).fill('contar')]);
+  const falla = lineas.map((x) => ({ clave: x.nombre.toLowerCase(), faltaron: 1, danadas: 0 }));
+  assert.deepEqual(tipos('poco', falla), ['caducidad', 'contar']);
+  assert.equal(elegirPeticiones(lineas, [falla[0]], 'poco').get(0).tipo, 'contar', 'what failed goes before what is dear');
+  for (const [k, [min, max]] of Object.entries(LIMITES)) assert.ok(AJUSTES[k] >= min && AJUSTES[k] <= max, k);
 });
 
 test('un código de barras mal leído no pasa y una cifra inventada tampoco', () => {

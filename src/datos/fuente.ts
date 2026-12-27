@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Charla } from './charlas';
-import type { Caso, Datos, Entrega, FotoRef, Operacion, Turno, Usuario } from './tipos';
+import type { Ajustes, Caso, Datos, Entrega, FotoRef, Operacion, Persona, Proveedor, Turno, Usuario } from './tipos';
 
 /** Something the server did not accept. It stays on the phone until a person decides. */
 export type Rechazado = { id: string; titulo: string; motivo: string; /** It can be given up; a delivery cannot. */ olvidable: boolean };
@@ -48,7 +48,18 @@ export type Fuente = {
   hacer(rpc: Operacion['rpc'], args: Operacion['args']): Promise<void>;
   /** Claims are office work and need the server: they fail instead of waiting. */
   moverCaso(c: Caso, a: Caso['estado'], extra?: { texto_asunto?: string; texto_cuerpo?: string; ref_abono?: string }): Promise<void>;
-  guardarCorreo(c: Caso, correo: string): Promise<void>;
+  guardarCorreo(proveedor_id: string, correo: string): Promise<void>;
+
+  /** What the office changes about its chain. It needs the server too. */
+  guardarAjustes(cambios: Partial<Ajustes>): Promise<void>;
+  verProveedores(): Promise<Proveedor[]>;
+  verEquipo(): Promise<Persona[]>;
+  /** `codigo`: what the badge says. It is not kept anywhere: see `crearCodigo`. Both can be
+   *  repeated with the same values when the answer gets lost. */
+  darAlta(p: { id: string; nombre: string; tienda_id: string; codigo: string }): Promise<void>;
+  nuevaTarjeta(persona: string, codigo: string): Promise<void>;
+  darBaja(persona: string): Promise<void>;
+
   enlaces(fotos: FotoRef[], dias: number): Promise<string[]>;
   /** `resumen`: what is left of the turns that no longer fit in `antes`. */
   preguntar(pregunta: string, antes: Turno[], resumen: string): Promise<Turno>;

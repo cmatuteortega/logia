@@ -1,6 +1,7 @@
 // Local copy of what the server knows. Deliveries, products, breakages and counts are brought
 // by their last change, so a refresh costs little; the rest is short and comes whole.
-import type { Base, Caso, Entrega, Esperada, FotoRef, Linea, ProductoBase, Recuento, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
+import { AJUSTES } from '../../supabase/functions/_shared/reglas';
+import type { Ajustes, Base, Caso, Entrega, Esperada, FotoRef, Linea, ProductoBase, Recuento, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
 import { hoyIso } from '../datos/logica';
 import { guardar, una } from './almacen';
 import { db } from './supabase';
@@ -13,7 +14,7 @@ const SOLAPE_MS = 120_000;
 const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
 
 export const VACIA: Base = {
-  entregas: [], productos: [], roturas: [], recuentos: [], tareas: [], esperadas: [], casos: [], subidas: [], tiendas: {}, personas: {},
+  entregas: [], productos: [], roturas: [], recuentos: [], tareas: [], esperadas: [], casos: [], subidas: [], ajustes: AJUSTES, tiendas: {}, personas: {},
 };
 
 const FOTOS = 'fotos(id, tipo, ruta, linea_id)';
@@ -91,7 +92,7 @@ export async function refrescar(u: Usuario): Promise<void> {
   };
   const nada = Promise.resolve([]);
 
-  const [entregas, productos, roturas, recuentos, tareas, esperadas, casos, subidas, tiendas, personas] = await Promise.all([
+  const [entregas, productos, roturas, recuentos, tareas, esperadas, casos, subidas, ajustes, tiendas, personas] = await Promise.all([
     cambios('entregas', cursores.entregas),
     cambios('productos', cursores.productos),
     cambios('roturas', cursores.roturas),
@@ -107,6 +108,7 @@ export async function refrescar(u: Usuario): Promise<void> {
       ? todo<(Omit<Subida, 'proveedor'> & { entregas: { proveedor: string } })[]>(db.from('subidas_precio')
           .select('id, nombre, antes, ahora, entregas!inner(proveedor, cerrada_at)').order('entregas(cerrada_at)', { ascending: false }).limit(20))
       : (nada as Promise<never[]>),
+    todo<Ajustes>(db.from('cadenas').select('control, rotura_sola, caducidad_dias, caducidad_tareas, reclamar_dias, subida_pct').eq('id', u.cadena_id).single()),
     todo<{ id: string; nombre: string }[]>(db.from('tiendas').select('id, nombre')),
     todo<{ id: string; nombre: string }[]>(db.from('perfiles').select('id, nombre')),
   ]);
@@ -131,6 +133,7 @@ export async function refrescar(u: Usuario): Promise<void> {
       esperadas,
       casos: casos.map(aCaso).reverse(),
       subidas: subidas.map(({ entregas: e, ...s }) => ({ ...s, proveedor: e.proveedor })),
+      ajustes,
       tiendas: nombres(tiendas),
       personas: nombres(personas),
     },

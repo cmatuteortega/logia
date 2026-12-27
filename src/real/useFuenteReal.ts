@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
 import { derivar } from '../datos/logica';
-import type { Base, Usuario } from '../datos/tipos';
+import { huellaDe } from '../datos/tarjeta';
+import type { Base, Persona, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
 import { refrescar, VACIA } from './copia';
@@ -30,7 +31,8 @@ async function leerMovil(u: string): Promise<Movil> {
     ...fotos.filter((f) => f.error).map((f) => ({ id: f.id, titulo: 'Una foto', motivo: f.error!, olvidable: false })),
   ];
   return {
-    base: copia?.base ?? VACIA,
+    // A copy from an older version lacks what came later.
+    base: { ...VACIA, ...copia?.base },
     entregas,
     // What the server refused did not happen, so it is not shown as done.
     ops: operaciones.filter((o) => !o.error).sort((a, b) => a.creada_at.localeCompare(b.creada_at)),
@@ -84,6 +86,12 @@ export function useFuenteReal(usuario: Usuario): Fuente {
     const llamar = async (rpc: string, args: Record<string, unknown>) => {
       const { error } = await db.rpc(rpc, args);
       if (error) throw new Error(error.message);
+      await refrescar(usuario).catch(() => {});
+    };
+
+    const equipo = async (body: Record<string, unknown>) => {
+      const { error } = await db.functions.invoke('equipo', { body });
+      if (error) throw error;
       await refrescar(usuario).catch(() => {});
     };
 
@@ -160,9 +168,21 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         await llamar('mover_caso', { caso: c.id, a, ...extra });
         if (a === 'por_aprobar') avisarAgente();
       },
-      async guardarCorreo(c, correo) {
-        if (c.proveedor_id) await llamar('correo_proveedor', { proveedor: c.proveedor_id, correo });
+      guardarCorreo: (proveedor, correo) => llamar('correo_proveedor', { proveedor, correo }),
+      guardarAjustes: (p) => llamar('guardar_ajustes', { p }),
+      async verProveedores() {
+        const { data, error } = await db.from('proveedores').select('id, nombre, email').order('nombre');
+        if (error) throw new Error(error.message);
+        return data.map((p) => ({ id: p.id as string, nombre: p.nombre as string, correo: (p.email as string | null) ?? '' }));
       },
+      async verEquipo() {
+        const { data, error } = await db.rpc('equipo');
+        if (error) throw new Error(error.message);
+        return data as Persona[];
+      },
+      darAlta: async ({ codigo, ...p }) => equipo({ accion: 'alta', ...p, huella: await huellaDe(codigo) }),
+      nuevaTarjeta: async (persona, codigo) => llamar('nueva_tarjeta', { persona, resumen: await huellaDe(codigo) }),
+      darBaja: (id) => equipo({ accion: 'baja', id }),
       async enlaces(fotos, dias) {
         const { data } = await db.storage.from('fotos').createSignedUrls(fotos.map((f) => f.ruta), dias * 86_400);
         const urls = (data ?? []).flatMap((d) => d.signedUrl || []);

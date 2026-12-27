@@ -27,6 +27,13 @@ export const clienteDe = (req: Request) =>
     auth: { persistSession: false },
   });
 
+/** Who is asking. Only once the database has answered something to them (`mi_cadena`,
+ *  `soy_oficina`): that is what checks the signature of the token. */
+export const usuarioDe = (req: Request): string => {
+  const cuerpo = (req.headers.get('authorization') ?? '').split('.')[1] ?? '';
+  return JSON.parse(atob(cuerpo.replace(/-/g, '+').replace(/_/g, '/'))).sub;
+};
+
 export const clienteAgente = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },
