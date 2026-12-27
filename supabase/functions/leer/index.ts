@@ -130,7 +130,8 @@ servir(async (req) => {
     case 'rotura': {
       const r = await pedir<Record<string, unknown>>(
         'Un empleado enseña o cuenta una rotura o una merma. Saca el producto, cuántas cajas son si lo dice, el motivo ' +
-          'que mejor encaje ("Merma" si se tira o ha caducado) y, en observaciones, una frase corta con lo que ha pasado.',
+          'que mejor encaje y, en observaciones, una frase corta con lo que ha pasado. ' +
+          '"Merma" es solo producto caducado o pasado que se retira; si se ha caído, roto o golpeado, es daño.',
         ROTURA,
       );
       if (!r) return ilegible();
