@@ -81,14 +81,14 @@ That needs a set of real delivery notes corrected by hand.
 
 ```bash
 npx supabase link --project-ref <ref>
-npx supabase db push
+npx supabase db push --remote
 npx supabase secrets set GEMINI_API_KEY=… AGENTE_SECRETO=…
-npx supabase functions deploy
+npx supabase functions deploy --remote
 ```
 
-Push the database before handing out a new app: it reads columns an older one does not have, and
-without them nothing refreshes. Both `db push` and `functions deploy` are needed for Alba: its
-queries use database functions.
+Without `--remote`, `db push` goes to the local stack. Push the database before handing out a new
+app: it reads columns an older one does not have, and without them nothing refreshes. Both `db push`
+and `functions deploy` are needed for Alba: its queries use database functions.
 `GEMINI_MODEL_ALBA` is an optional secret to give Alba a stronger model than the one that reads
 notes and labels (`GEMINI_MODEL`).
 

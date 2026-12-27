@@ -20,11 +20,6 @@ Supabase → *Table Editor* → `leads`, pero no llega ningún aviso.
 
 Si no llega, el motivo está en Vercel → *Logs*.
 
-## Ajustes de la oficina
-
-- [ ] Publicar la base y las funciones **antes** de repartir la app nueva: `npx supabase db push` y
-      `npx supabase functions deploy`. Sin eso la app nueva no se pone al día.
-
 ## Separar del todo la landing
 
 - [ ] Comprobar que en Vercel ya no está `SUPABASE_SERVICE_ROLE_KEY`; si está, borrarla y hacer
