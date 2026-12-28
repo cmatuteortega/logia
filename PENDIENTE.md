@@ -36,8 +36,8 @@ Si no llega, el motivo está en Vercel → *Logs*.
 
 En este orden, porque la app nueva lee columnas que la base de antes no tiene:
 
-- [ ] `npx supabase db push --remote`
-- [ ] `npx supabase functions deploy --remote`
+- [x] `npx supabase db push --remote`
+- [x] `npx supabase functions deploy --remote`
 - [ ] Repartir el APK nuevo.
 - [ ] En un móvil, encender *Notificaciones* → *Avisarme con la app cerrada* y comprobar que al día
       siguiente llega. Algunas marcas (Xiaomi, Huawei…) paran las apps cerradas: si no llega, quitarle
