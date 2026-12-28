@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { cantidad, euros } from '../../supabase/functions/_shared/reglas';
 import Header from '../components/Header';
-import { IconCaducidades, IconCantidades, IconFlag } from '../components/icons';
-import { Body, Cifras, Estado, ListRow, SectionTitle, Segmented, TONO, Vacio } from '../components/ui';
-import { caducidades, CASOS_ABIERTOS, diferencias, porRevisar, signo, type Diferencia } from '../datos/logica';
+import { IconCaducidades, IconCantidades, IconEtiqueta, IconFlag } from '../components/icons';
+import { Body, Button, Cifras, Estado, LinkButton, ListRow, SectionTitle, Segmented, TONO, Vacio } from '../components/ui';
+import { caducidades, CASOS_ABIERTOS, diferencias, porRevisar, signo, type Diferencia, type LoteVivo } from '../datos/logica';
 import type { Caso, Datos } from '../datos/tipos';
 import { ESTADO_CASO } from './Reclamacion';
 
@@ -17,14 +18,18 @@ type Props = {
   onBack: () => void;
   onDiferencia: (d: Diferencia) => void;
   onRecepcion: (id: string) => void;
-  onProducto: (id: string) => void;
-  onTarea: (id: string) => void;
+  onLote: (clave: string) => void;
+  /** Nothing is left of any of these. */
+  onNinguna: (lotes: LoteVivo[]) => void;
+  /** Missing for whoever does not work in a store. */
+  onFecha?: () => void;
   onCaso: (id: string) => void;
 };
 
 const suma = (cs: Caso[]) => euros(cs.reduce((t, c) => t + c.importe, 0));
 
-export default function Revisar({ datos, oficina, kind, onKind, onBack, onDiferencia, onRecepcion, onProducto, onTarea, onCaso }: Props) {
+export default function Revisar({ datos, oficina, kind, onKind, onBack, onDiferencia, onRecepcion, onLote, onNinguna, onFecha, onCaso }: Props) {
+  const [seguro, setSeguro] = useState(false);
   const difs = diferencias(datos);
   const lotes = caducidades(datos);
   const abiertos = datos.casos.filter((c) => CASOS_ABIERTOS.includes(c.estado));
@@ -49,16 +54,28 @@ export default function Revisar({ datos, oficina, kind, onKind, onBack, onDifere
       abrir: () => (abierta ? onDiferencia(d) : onRecepcion(entrega.id)),
     };
   });
-  const fechas = lotes.map((c) => ({
-    id: c.id,
-    marca: `${c.dias}d`,
-    nombre: c.nombre,
-    sub: c.detalle,
-    estado: c.estado,
-    tono: c.tono,
-    abrir: () => (c.tarea_id ? onTarea(c.tarea_id) : c.producto_id && onProducto(c.producto_id)),
+  const fechas = lotes.map(({ lote: v, detalle, estado, tono }) => ({
+    id: v.clave,
+    marca: v.dias < 0 ? `−${-v.dias}d` : v.dias === 0 ? 'hoy' : `${v.dias}d`,
+    nombre: v.nombre,
+    sub: detalle,
+    estado,
+    tono,
+    abrir: () => onLote(v.clave),
   }));
-  const items = kind === 'cad' ? fechas : cantidades;
+  const pasados = lotes.filter((c) => c.lote.dias < 0).map((c) => c.lote);
+  const filas = (items: typeof fechas | typeof cantidades) =>
+    items.map((r, i) => (
+      <ListRow
+        key={r.id}
+        onClick={r.abrir}
+        lead={<span style={{ width: 42, flexShrink: 0, font: '600 18px/1.2 var(--font-mono)', color: TONO[r.tono] }}>{r.marca}</span>}
+        title={r.nombre}
+        sub={r.sub}
+        right={<Estado tono={r.tono}>{r.estado}</Estado>}
+        last={i === items.length - 1}
+      />
+    ));
 
   const casos = (cs: Caso[]) =>
     cs.map((c, i) => (
@@ -124,21 +141,45 @@ export default function Revisar({ datos, oficina, kind, onKind, onBack, onDifere
               </div>
             )}
           </>
-        ) : (
+        ) : kind === 'cant' ? (
           <div>
-            {items.map((r, i) => (
-              <ListRow
-                key={r.id}
-                onClick={r.abrir}
-                lead={<span style={{ width: 42, flexShrink: 0, font: '600 18px/1.2 var(--font-mono)', color: TONO[r.tono] }}>{r.marca}</span>}
-                title={r.nombre}
-                sub={r.sub}
-                right={<Estado tono={r.tono}>{r.estado}</Estado>}
-                last={i === items.length - 1}
-              />
-            ))}
-            {!items.length && <Vacio>{kind === 'cad' ? 'Nada caduca en los próximos 14 días.' : 'Ninguna diferencia por revisar.'}</Vacio>}
+            {filas(cantidades)}
+            {!cantidades.length && <Vacio>Ninguna diferencia por revisar.</Vacio>}
           </div>
+        ) : (
+          <>
+            {onFecha && (
+              <Button onClick={onFecha} variant="secondary" icon={<IconEtiqueta size={22} />} style={{ marginTop: 6 }}>
+                Apuntar una fecha de la balda
+              </Button>
+            )}
+            {pasados.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <SectionTitle
+                  right={
+                    pasados.length > 1 && (
+                      <LinkButton
+                        onClick={() => {
+                          if (seguro) onNinguna(pasados);
+                          setSeguro(!seguro);
+                        }}
+                      >
+                        {seguro ? `¿Seguro? No queda nada de las ${pasados.length}` : 'No queda ninguna'}
+                      </LinkButton>
+                    )
+                  }
+                >
+                  Ya caducadas
+                </SectionTitle>
+                {filas(fechas.slice(0, pasados.length))}
+              </div>
+            )}
+            <div style={{ marginTop: 10 }}>
+              {pasados.length > 0 && <SectionTitle>Próximas</SectionTitle>}
+              {filas(fechas.slice(pasados.length))}
+              {fechas.length === pasados.length && <Vacio>Nada caduca en los próximos 14 días.</Vacio>}
+            </div>
+          </>
         )}
       </Body>
     </div>

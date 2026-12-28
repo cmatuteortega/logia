@@ -1,6 +1,6 @@
 // Reads what a person shows or says: a delivery note, a label or a note about a problem.
 // It only proposes. Nothing is stored here; the person confirms it in the app.
-import { eanValido, fechaIso, MOTIVOS, type LineaLeida } from '../_shared/reglas.ts';
+import { eanValido, fechaIso, impuestosValidos, MOTIVOS, type LineaLeida } from '../_shared/reglas.ts';
 import { clienteDe, gemini, json, servir, type Parte } from '../_shared/servidor.ts';
 
 const SISTEMA =
@@ -29,6 +29,8 @@ const ALBARAN = {
         required: ['nombre', 'cajas', 'fresco', 'confianza'],
       },
     },
+    impuestos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { tipo: N, base: N, cuota: N }, required: ['tipo', 'base', 'cuota'] } },
+    total: N,
   },
   required: ['proveedor', 'numero', 'lineas'],
 };
@@ -46,7 +48,8 @@ const CONTEO = {
   required: ['entendido'],
 };
 
-const MAX_BASE64 = 11_000_000; // about 8 MB of file
+const MAX_BASE64 = 11_000_000; // about 8 MB of files
+const MAX_PAGINAS = 8;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 const ean = (v: unknown) => {
   const t = txt(v).replace(/\D/g, '');
@@ -61,11 +64,12 @@ servir(async (req) => {
 
   const p = await req.json().catch(() => null);
   const partes: Parte[] = [];
-  if (p?.imagen || p?.audio) {
-    const data = p.imagen ?? p.audio;
-    if (typeof data !== 'string' || data.length > MAX_BASE64) return json(413, { error: 'archivo demasiado grande' });
-    partes.push({ inlineData: { mimeType: p.imagen ? 'image/jpeg' : 'audio/wav', data } });
-  }
+  // A note may take several pages; anything else is one picture or one recording.
+  const varias = p?.tipo === 'albaran' && Array.isArray(p.imagenes) ? p.imagenes : null;
+  const archivos: unknown[] = varias ?? (p?.imagen || p?.audio ? [p.imagen ?? p.audio] : []);
+  if (archivos.length > MAX_PAGINAS || archivos.some((a) => typeof a !== 'string') || (archivos as string[]).reduce((t, a) => t + a.length, 0) > MAX_BASE64)
+    return json(413, { error: 'archivo demasiado grande' });
+  for (const data of archivos as string[]) partes.push({ inlineData: { mimeType: varias || p.imagen ? 'image/jpeg' : 'audio/wav', data } });
   if (txt(p?.texto)) partes.push({ text: txt(p.texto) });
   if (!partes.length) return json(400, { error: 'falta la imagen, el audio o el texto' });
 
@@ -82,12 +86,14 @@ servir(async (req) => {
 
   switch (p.tipo) {
     case 'albaran': {
-      const r = await pedir<{ proveedor: string; numero: string; fecha?: string; palets?: number; lineas: Record<string, unknown>[] }>(
-        'Extrae el albarán: proveedor (quien vende), número, fecha y todas las líneas. "cajas" es el número de bultos ' +
+      const r = await pedir<{ proveedor: string; numero: string; fecha?: string; palets?: number; lineas: Record<string, unknown>[]; impuestos?: Record<string, unknown>[]; total?: number }>(
+        (archivos.length > 1 ? `Son ${archivos.length} páginas del mismo albarán, en orden. No repitas líneas ni cuentes como línea los "suma y sigue". ` : '') +
+          'Extrae el albarán: proveedor (quien vende), número, fecha y todas las líneas. "cajas" es el número de bultos ' +
           'de la línea; "unidad", el formato ("caja 5 kg"). "kilos" es el peso total de la línea, "precio" el precio ' +
           'unitario e "importe" el total de la línea sin IVA. "uds_caja", las unidades de cada caja si lo pone. "fresco" es ' +
           'true si es un producto fresco o de caducidad corta (fruta, verdura, carne, pescado, lácteo, pan). "palets", ' +
-          'los palets de la entrega si lo pone. Fechas en DD/MM/AAAA. "confianza" va de 0 a 1 e indica ' +
+          'los palets de la entrega si lo pone. "impuestos", el cuadro de IVA tal como está impreso: tipo en %, base y cuota de cada uno; ' +
+          'vacío si no lo trae. "total", el total a pagar con IVA; si no está impreso, no lo calcules. Fechas en DD/MM/AAAA. "confianza" va de 0 a 1 e indica ' +
           'lo seguro que estás de haber leído bien el nombre y las cifras de esa línea.',
         ALBARAN,
       );
@@ -115,6 +121,8 @@ servir(async (req) => {
         numero: txt(r.numero),
         fecha: txt(r.fecha),
         palets: num(r.palets) === null ? null : Math.round(num(r.palets)!),
+        impuestos: impuestosValidos((r.impuestos ?? []).map((i) => ({ tipo: num(i.tipo) ?? -1, base: num(i.base) ?? 0, cuota: num(i.cuota) ?? -1 }))),
+        total: num(r.total) || null,
         lineas,
         historial: historial ?? [],
       });

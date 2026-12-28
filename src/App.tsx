@@ -5,7 +5,7 @@ import Login, { type Acceso } from './screens/Login';
 import { cosasN } from './datos/logica';
 import type { Usuario } from './datos/tipos';
 import Real from './real/Real';
-import { CONFIGURADA, db, entrarConClave, entrarConTarjeta, salir, usuarioGuardado } from './real/supabase';
+import { CONFIGURADA, db, entrarConClave, entrarConTarjeta, leerPerfil, salir, usuarioGuardado } from './real/supabase';
 
 // Sample data travels in its own file: the real app never loads it.
 const Demo = lazy(() => import('./demo/Demo'));
@@ -44,6 +44,19 @@ export default function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // The office may have changed what this person does since they signed in.
+  const id = sesion && !sesion.demo ? sesion.usuario.id : null;
+  useEffect(() => {
+    if (!id) return;
+    const mirar = () => {
+      if (document.visibilityState !== 'visible') return;
+      void leerPerfil(id).then((u) => u && setSesion((s) => (s?.usuario.id === id && JSON.stringify(s.usuario) !== JSON.stringify(u) ? { ...s, usuario: u } : s)), () => {});
+    };
+    mirar();
+    document.addEventListener('visibilitychange', mirar);
+    return () => document.removeEventListener('visibilitychange', mirar);
+  }, [id]);
 
   useEffect(() => {
     if (!notice) return;

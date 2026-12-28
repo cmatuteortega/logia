@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { cantidad, euros, textoAccion } from '../../supabase/functions/_shared/reglas';
-import { cajasN, diaTexto, estadoEntrega, hora, esHoy, lineasN, porRevisar, signo } from '../datos/logica';
+import { cantidad, euros, medida, textoAccion } from '../../supabase/functions/_shared/reglas';
+import { cajasN, diasTexto, diaTexto, estadoEntrega, hora, esHoy, lineasN, lotesDe, porRevisar, signo, ultimaTexto } from '../datos/logica';
 import type { Accion, Datos, Tono, Turno } from '../datos/tipos';
 import { ESTADO_CASO } from '../screens/Reclamacion';
 import { ESTADO_ROTURA } from '../screens/Rotura';
 import {
   IconAlbaran, IconCaducidades, IconCantidades, IconCheck, IconChevronRight, IconEscanearBuscar, IconProducto, IconRecepcionar,
-  IconRecepciones, IconReclamacion, IconRotura,
+  IconRecepciones, IconReclamacion, IconRelevo, IconRotura,
 } from './icons';
 import { Estado, RADIUS } from './ui';
 
@@ -15,6 +15,7 @@ type Ficha = NonNullable<Turno['fichas']>[number];
 const ICONO: Record<Accion['tipo'], typeof IconRotura> = {
   rotura: IconRotura, contar: IconCantidades, recepcionar: IconRecepcionar, buscar: IconEscanearBuscar,
   cantidades: IconCantidades, caducidades: IconCaducidades, reclamaciones: IconReclamacion, entregas: IconRecepciones,
+  fecha: IconCaducidades, lote: IconCaducidades, relevo: IconRelevo,
 };
 
 const FILA = {
@@ -96,7 +97,7 @@ function vista(f: Ficha, d: Datos): Vista {
     case 'producto': {
       const p = d.productos.find((x) => x.id === f.id);
       if (!p) return { icono: IconProducto, ...nada };
-      return { icono: IconProducto, titulo: p.nombre, detalle: p.visto ? `Última vez: ${cajasN(p.visto.cajas)} · ${cuando(p.visto.at)}` : 'Nadie ha anotado cuántas hay' };
+      return { icono: IconProducto, titulo: p.nombre, detalle: p.visto ? `Última vez: ${medida(p.visto.cuantas, p.visto.en)} · ${cuando(p.visto.at)}` : 'Nadie ha anotado cuántas hay' };
     }
     case 'rotura': {
       const r = d.roturas.find((x) => x.id === f.id);
@@ -110,9 +111,9 @@ function vista(f: Ficha, d: Datos): Vista {
       return { icono: IconReclamacion, titulo: c.proveedor, detalle: `${euros(c.importe)} · ${c.numero}`, estado, tono };
     }
     case 'tarea': {
-      const t = d.tareas.find((x) => x.id === f.id);
-      if (!t) return { icono: IconCaducidades, ...nada };
-      return { icono: IconCaducidades, titulo: t.producto, detalle: t.motivo, estado: t.estado === 'pendiente' ? '¿Cuántas quedan?' : 'Hecha', tono: t.estado === 'pendiente' ? 'alerta' : 'apagado' };
+      const v = lotesDe(d).find((x) => x.clave === f.id || x.tarea?.id === f.id);
+      if (!v) return { icono: IconCaducidades, titulo: f.titulo, estado: 'Resuelto', tono: 'apagado' };
+      return { icono: IconCaducidades, titulo: v.nombre, detalle: [diasTexto(v.dias), ultimaTexto(v)].filter(Boolean).join(' · '), estado: v.dias < 0 ? 'Retirar' : v.tarea ? '¿Cuántas quedan?' : undefined, tono: 'alerta' };
     }
   }
 }

@@ -32,11 +32,33 @@ Si no llega, el motivo está en Vercel → *Logs*.
 - [ ] Desinstalar por última vez la app antigua, sin nada por enviar, e instalar la firmada. Las
       siguientes se instalan encima.
 
+## Publicar «el día a día»
+
+En este orden, porque la app nueva lee columnas que la base de antes no tiene:
+
+- [ ] `npx supabase db push --remote`
+- [ ] `npx supabase functions deploy --remote`
+- [ ] Repartir el APK nuevo.
+- [ ] En un móvil, encender *Notificaciones* → *Avisarme con la app cerrada* y comprobar que al día
+      siguiente llega. Algunas marcas (Xiaomi, Huawei…) paran las apps cerradas: si no llega, quitarle
+      a la app la restricción de batería.
+
+## Avisos al momento con la app cerrada
+
+Ahora avisa el propio móvil, con lo que sabía la última vez que se abrió la app. Para que avise de lo
+que hacen otros (una nota del turno anterior, una rotura por aprobar) hace falta Firebase:
+
+- [ ] Crear un proyecto en [Firebase](https://console.firebase.google.com) con la app
+      `com.ailelog.recepcion` y descargar `google-services.json`.
+- [ ] Crear una cuenta de servicio para enviar y guardarla en los secretos de Supabase, nunca aquí.
+
 ## Antes del primer cliente
 
 - [ ] Probar en un móvil de verdad: albaranes arrugados y escritos a mano, y la voz con ruido de
       almacén.
 - [ ] En ese móvil, comprobar que la tarjeta y los códigos de barras se leen solos, también con
       poca luz, plástico con brillos o el envase curvado.
+- [ ] Probar un albarán de varias páginas, con su cuadro de IVA, y etiquetas con la fecha impresa en
+      puntos, que son las que peor se leen.
 - [ ] Ver la landing en el móvil y comprobar que carga la foto de las roturas.
 - [ ] Dar de alta la primera cadena, con sus tiendas y personas (`scripts/alta-cliente.mjs`).

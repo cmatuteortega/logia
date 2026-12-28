@@ -1,15 +1,24 @@
 import { useCallback, useState } from 'react';
 import type { OrigenAlba } from '../datos/tipos';
+import type { Accion } from '../datos/tipos';
 import type { CamMode } from '../screens/Camera';
+
+type De<T extends Accion['tipo']> = Omit<Extract<Accion, { tipo: T }>, 'tipo' | 'nombre'>;
 
 export type Ruta =
   | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' | 'ajustes' | 'equipo' | 'proveedores' }
   | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
-  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'rotura' | 'tarea' | 'caso'; id: string }
+  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'rotura' | 'caso'; id: string }
   | { s: 'form' | 'diferencia'; id: string; linea: string }
   | { s: 'recuento'; id: string; alba?: OrigenAlba }
-  | { s: 'buscar'; unir?: string }
-  | { s: 'sinFicha'; ean: string };
+  /** `id`: of the lot, its line or its question. `inicial`: what Alba understood. */
+  | { s: 'tarea'; id: string; inicial?: De<'lote'>; alba?: OrigenAlba }
+  | { s: 'fecha'; id: string; inicial?: De<'fecha'>; alba?: OrigenAlba }
+  | { s: 'relevo'; texto?: string; alba?: OrigenAlba }
+  | { s: 'semana'; anterior?: boolean }
+  /** `fecha`: the product is wanted to write down a date of it. */
+  | { s: 'buscar'; unir?: string; fecha?: boolean }
+  | { s: 'sinFicha'; ean: string; fecha?: boolean };
 
 const INICIO: Ruta[] = [{ s: 'landing' }];
 const misma = (a: Ruta, b: Ruta) => JSON.stringify(a) === JSON.stringify(b);

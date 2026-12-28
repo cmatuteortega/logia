@@ -1,6 +1,6 @@
-import type { Accion, Ajustes, AlbaranLeido, Control, LineaCaso, LineaLeida, Peticion } from '../../supabase/functions/_shared/reglas';
+import type { Accion, Ajustes, AlbaranLeido, Control, Impuesto, LineaCaso, LineaLeida, Medida, Peticion } from '../../supabase/functions/_shared/reglas';
 
-export type { Accion, Ajustes, AlbaranLeido, Control, Peticion };
+export type { Accion, Ajustes, AlbaranLeido, Control, Impuesto, Medida, Peticion };
 
 export type Tono = 'activo' | 'alerta' | 'neutro' | 'apagado';
 
@@ -9,6 +9,8 @@ export type Usuario = {
   nombre: string;
   /** The office approves breakages and claims, and sees every store. */
   oficina: boolean;
+  /** Runs one store: decides on its differences and breakages. Missing in sessions from before. */
+  encargado?: boolean;
   cargo: string;
   cadena_id: string;
   cadena: string;
@@ -22,13 +24,20 @@ export type FotoRef = {
   tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'rotura' | 'ficha';
   ruta: string;
   linea_id: string | null;
+  /** Only pages of a note, and only on the phone that took them: null once a newer photo replaces it. */
+  lectura?: 'pendiente' | 'leida' | 'ilegible' | null;
 };
 
 /** How a difference was settled. A difference without it is still to review. */
 export type Resultado = 'reclamada' | 'aceptada' | 'corregida' | 'rotura';
 
+/** Another date that came in the same line. */
+export type LoteLinea = { id: string; lote: string; caducidad: string | null; cajas: number | null };
+
 export type Linea = LineaLeida & {
   id: string;
+  /** Beyond the first, which is in the line itself. */
+  lotes?: LoteLinea[];
   producto_id: string | null;
   /** Null until someone checks the line. */
   contado: number | null;
@@ -50,6 +59,9 @@ export type Entrega = {
   fecha: string;
   palets: number | null;
   marcada: boolean;
+  /** Missing in deliveries kept on the phone from before. */
+  impuestos?: Impuesto[];
+  total?: number | null;
   estado: 'por_leer' | 'en_curso' | 'cerrada' | 'descartada';
   iniciada_at: string;
   cerrada_at: string | null;
@@ -69,7 +81,7 @@ export type ProductoBase = { id: string; nombre: string; formato: string; eans: 
 
 export type Producto = ProductoBase & {
   /** Last figure anyone saw, not a stock: sales are not known. */
-  visto: { cajas: number; at: string; recontado: boolean } | null;
+  visto: { cuantas: number; en: Medida; at: string; recontado: boolean } | null;
   lote: string;
   cad: string | null;
 };
@@ -93,12 +105,31 @@ export type Rotura = {
   fotos: FotoRef[];
 };
 
-export type Recuento = { id: string; tienda_id: string; producto_id: string; cajas: number; ocurrido_at: string };
+export type Recuento = { id: string; tienda_id: string; producto_id: string; /** Or units: see `en`. */ cajas: number; en: Medida; ocurrido_at: string };
+
+/** A date read on a shelf, of something already in the store. */
+export type Lote = {
+  id: string;
+  tienda_id: string;
+  producto_id: string | null;
+  nombre: string;
+  lote: string;
+  caducidad: string;
+  uds_caja: number | null;
+  cuantas: number;
+  en: Medida;
+  ocurrido_at: string;
+};
+
+/** What one shift tells the next. */
+export type Relevo = { id: string; tienda_id: string; texto: string; creado_por: string; ocurrido_at: string; visto_por: string | null };
 
 export type Tarea = {
   id: string;
   tienda_id: string;
-  linea_id: string;
+  /** One of the two. */
+  linea_id: string | null;
+  lote_id: string | null;
   producto_id: string | null;
   producto: string;
   motivo: string;
@@ -106,7 +137,10 @@ export type Tarea = {
   dia: string;
   estado: 'pendiente' | 'hecha' | 'saltada';
   quedan: number | null;
+  en: Medida;
+  uds_caja: number | null;
   accion: string | null;
+  descuento: number | null;
   hecha_at: string | null;
 };
 
@@ -134,11 +168,29 @@ export type Caso = {
 };
 
 /** Somebody who can sign in. Only store staff carry a badge. */
-export type Persona = { id: string; nombre: string; oficina: boolean; tienda_id: string | null; tarjeta_desde: string | null };
+export type Persona = { id: string; nombre: string; oficina: boolean; encargado: boolean; tienda_id: string | null; tarjeta_desde: string | null };
 
 export type Proveedor = { id: string; nombre: string; correo: string };
 
 export type Subida = { id: string; nombre: string; proveedor: string; antes: number; ahora: number };
+
+/** What a store comes to in euros, at cost. There is nothing by person, on purpose. */
+export type FilaPanel = {
+  periodo: 'semana' | 'anterior' | 'mes';
+  tienda_id: string;
+  entregas: number;
+  incidencias: number;
+  /** As of now, whatever the period. */
+  por_cobrar: number;
+  cobrado: number;
+  tirado: number;
+  donado: number;
+  /** Left the shelf after being marked down. */
+  salvado: number;
+  roto: number;
+  /** Entries left out because their product never came with a price. */
+  sin_precio: number;
+};
 
 /** What the server knows, as last seen by this phone. */
 export type Base = {
@@ -146,10 +198,13 @@ export type Base = {
   productos: ProductoBase[];
   roturas: Rotura[];
   recuentos: Recuento[];
+  lotes: Lote[];
   tareas: Tarea[];
+  relevos: Relevo[];
   esperadas: Esperada[];
   casos: Caso[];
   subidas: Subida[];
+  panel: FilaPanel[];
   ajustes: Ajustes;
   tiendas: Record<string, string>;
   personas: Record<string, string>;
@@ -163,7 +218,11 @@ export type Operacion = {
     | 'decidir_rotura'
     | 'guardar_recuento'
     | 'guardar_producto'
-    | 'responder_tarea';
+    | 'responder_tarea'
+    | 'responder_lote'
+    | 'guardar_lote'
+    | 'guardar_relevo'
+    | 'ver_relevo';
   args: Record<string, any>;
   creada_at: string;
 };
@@ -177,6 +236,10 @@ export type OrigenAlba = { charla: string; turno: number; accion: number };
 export type Turno = {
   role: 'user' | 'ai';
   text: string;
+  /** Sent with the question. Like the rest of the conversation, it stays on the phone. */
+  foto?: Blob;
+  /** What Alba saw in it, which is what goes along in the next questions. */
+  visto?: string;
   sample?: boolean;
   /** Alba could not answer: shown, but not part of the conversation. */
   fallo?: boolean;

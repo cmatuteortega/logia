@@ -11,6 +11,8 @@ type Props = {
   datos: Datos;
   /** Barcode waiting for a product: the search then only offers products to link it to. */
   unir?: string;
+  /** What the product is wanted for, when it is not just to open it. */
+  para?: string;
   leyendo: boolean;
   /** The barcode that led away from here, still in front of the camera when coming back. */
   yaLeido: string;
@@ -122,7 +124,7 @@ function Visor({ leyendo, yaLeido, escribiendo, onLeer }: Pick<Props, 'leyendo' 
   );
 }
 
-export default function Buscar({ datos, unir, leyendo, yaLeido, onBack, onLeer, onProducto, onRecepcion, onSinFicha }: Props) {
+export default function Buscar({ datos, unir, para, leyendo, yaLeido, onBack, onLeer, onProducto, onRecepcion, onSinFicha }: Props) {
   const [texto, setTexto] = useState('');
   const q = plano(texto.trim());
 
@@ -131,7 +133,7 @@ export default function Buscar({ datos, unir, leyendo, yaLeido, onBack, onLeer, 
     : unir
       ? datos.productos
       : datos.productos.filter((p) => p.visto).sort((a, b) => b.visto!.at.localeCompare(a.visto!.at)).slice(0, 4);
-  const recepciones = unir
+  const recepciones = unir || para
     ? []
     : q
       ? datos.entregas.filter((e) => plano(e.numero).includes(q) || plano(e.proveedor).includes(q))
@@ -141,7 +143,7 @@ export default function Buscar({ datos, unir, leyendo, yaLeido, onBack, onLeer, 
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={onBack} title={unir ? 'Unir a un producto' : 'Buscar'} sub={unir && `EAN ${unir}`} />
+      <Header onBack={onBack} title={unir ? 'Unir a un producto' : para ?? 'Buscar'} sub={unir ? `EAN ${unir}` : para && 'Escanea o busca el producto'} />
       <Body gap={14}>
         {!unir && <Visor leyendo={leyendo} yaLeido={yaLeido} escribiendo={!!q} onLeer={onLeer} />}
         <label

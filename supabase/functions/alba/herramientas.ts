@@ -1,7 +1,7 @@
 // What Alba can look up. Every query runs as the person who asks, so nobody hears about something
 // they could not open themselves. Each tool answers in plain lines, one fact per line, with the
 // totals already worked out: the model never has to add anything up.
-import { accionesPara, cantidad, euros, fechaIso, MOTIVOS, type ProductoVisto } from '../_shared/reglas.ts';
+import { accionesPara, cantidad, euros, fechaIso, medida, MOTIVOS, QUE, type LoteVisto, type Medida, type ProductoVisto } from '../_shared/reglas.ts';
 import type { clienteDe } from '../_shared/servidor.ts';
 
 export type Perfil = { nombre: string; oficina: boolean; tienda_id: string | null };
@@ -37,8 +37,12 @@ type Entrega = { id: string; tienda_id: string; proveedor: string; numero: strin
 type Rotura = { id: string; tienda_id: string; producto_id: string | null; nombre: string; motivo: string; cajas: number; origen: string; estado: string; ocurrida_at: string };
 type Caso = { id: string; tienda_id: string; estado: string; importe: number; plazo: string; abono: string; entregas: { proveedor: string; numero: string } };
 type Abierta = { linea_id: string; entrega_id: string; tienda_id: string; proveedor: string; numero: string; iniciada_at: string; nombre: string; esperado: number; contado: number; danado: number; total: number };
-type Lote = { id: string; nombre: string; lote: string; caducidad: string; contado: number | null; revisado: number | null; danado: number; danado_revisado: number | null; producto_id: string | null; tareas: { quedan: number | null; accion: string | null }[] };
-type Hallado = { id: string; nombre: string; formato: string; ean: string | null; visto: number | null; visto_at: string | null; recontado: boolean | null; tienda_id: string | null; caducidad: string | null; lote: string | null; total: number };
+type Lote = {
+  tienda_id: string; linea_id: string | null; lote_id: string | null; producto_id: string | null; nombre: string; lote: string; caducidad: string;
+  cuantas: number; en: Medida; quedan: number | null; quedan_en: Medida | null; accion: string | null; descuento: number | null; hecha_at: string | null;
+};
+type Panel = Record<'por_cobrar' | 'cobrado' | 'tirado' | 'donado' | 'salvado' | 'roto' | 'entregas' | 'incidencias' | 'sin_precio', number> & { periodo: string; tienda_id: string };
+type Hallado = { id: string; nombre: string; formato: string; ean: string | null; visto: number | null; visto_en: Medida | null; visto_at: string | null; recontado: boolean | null; tienda_id: string | null; caducidad: string | null; lote: string | null; total: number };
 
 const LINEAS = 'lineas(id, nombre, esperado, contado, danado, revisado, danado_revisado, revision, producto_id)';
 const IMPUTA: Record<string, string> = { conductor: 'transportista', balda: 'almacén', descarga: 'proveedor' };
@@ -73,6 +77,7 @@ export async function herramientas(db: Db, u: Perfil) {
   // Facts carry a short key: the model quotes it and the app gets something it can open.
   const fichas = new Map<string, Ficha>();
   const productos = new Map<string, ProductoVisto>();
+  const lotes = new Map<string, LoteVisto>();
   const ficha = (tipo: Ficha['tipo'], id: string, titulo: string) => {
     for (const [k, f] of fichas) if (f.tipo === tipo && f.id === id) return k;
     const k = `${tipo[0]}${fichas.size + 1}`;
@@ -84,6 +89,12 @@ export async function herramientas(db: Db, u: Perfil) {
     const k = ficha('producto', id, nombre);
     productos.set(k, { id, nombre, ean: ean || productos.get(k)?.ean || '' });
     return `[${k}] `;
+  };
+  /** Goes by the line or the lot it is about, which is what the app opens, asked today or not. */
+  const fichaLote = (id: string, nombre: string) => {
+    const k = ficha('tarea', id, `¿Cuántas quedan de ${nombre}?`);
+    lotes.set(k, { id, nombre });
+    return k;
   };
   const fichaEntrega = (e: { id: string; proveedor: string; numero: string }) =>
     ficha('entrega', e.id, [e.proveedor || 'Proveedor sin nombre', e.numero].filter(Boolean).join(' · '));
@@ -131,7 +142,7 @@ export async function herramientas(db: Db, u: Perfil) {
     `${['por_redactar', 'por_aprobar'].includes(c.estado) ? `, enviar antes del ${fecha(c.plazo)}` : ''}${c.abono ? `, abono ${c.abono}` : ''}${nombreTienda(c.tienda_id)}`;
   const diceProducto = (p: Hallado) =>
     `${fichaProducto(p.id, p.nombre, p.ean ?? '')}${p.nombre}${p.formato ? ` (${p.formato})` : ''}: ` +
-    `${p.visto_at ? `${cantidad(p.visto!)} cajas ${p.recontado ? 'contadas' : 'en su última entrega'}, ${fecha(p.visto_at)}${nombreTienda(p.tienda_id)}` : 'nadie ha anotado cuántas hay'}` +
+    `${p.visto_at ? `${medida(p.visto!, p.visto_en ?? 'cajas')} ${p.recontado ? 'según el último recuento' : 'en su última entrega'}, ${fecha(p.visto_at)}${nombreTienda(p.tienda_id)}` : 'nadie ha anotado cuántas hay'}` +
     `${p.caducidad ? `; lo que antes caduca, ${fecha(p.caducidad)}${p.lote ? `, lote ${p.lote}` : ''}` : ''}${p.ean ? `; EAN ${p.ean}` : '; sin EAN'}`;
 
   type Herramienta = { description: string; parameters?: { properties: Record<string, unknown>; required?: string[] }; hacer: (a: Args) => Promise<string[]> };
@@ -145,25 +156,27 @@ export async function herramientas(db: Db, u: Perfil) {
           return leer<Entrega[]>((tienda ? q.eq('tienda_id', tienda) : q).order('iniciada_at', { ascending: false }).limit(MAX_FILAS));
         };
         const tareasDe = () => {
-          const q = db.from('tareas').select('id, tienda_id, producto, motivo').eq('dia', hoy()).eq('estado', 'pendiente');
-          return leer<{ id: string; tienda_id: string; producto: string; motivo: string }[]>(tienda ? q.eq('tienda_id', tienda) : q);
+          const q = db.from('tareas').select('id, linea_id, lote_id, tienda_id, producto, motivo').eq('dia', hoy()).eq('estado', 'pendiente');
+          return leer<{ id: string; linea_id: string | null; lote_id: string | null; tienda_id: string; producto: string; motivo: string }[]>(tienda ? q.eq('tienda_id', tienda) : q);
         };
-        const [abiertas, difs, tareas, roturas, casos, esperadas, alguna] = await Promise.all([
+        const [abiertas, difs, tareas, roturas, casos, esperadas, relevos, alguna] = await Promise.all([
           abiertasDe(),
           diferenciasDe(tienda),
           tareasDe(),
           leer<Rotura[]>(roturasDe(tienda).eq('estado', 'pendiente').order('ocurrida_at', { ascending: false }).limit(MAX_FILAS)),
           u.oficina ? casosDe(['por_aprobar'], tienda) : [],
           enTienda ? leer<{ proveedor: string; hora: string }[]>(db.rpc('entregas_esperadas')) : [],
+          enTienda ? leer<{ texto: string; ocurrido_at: string }[]>(db.from('relevos').select('texto, ocurrido_at').is('visto_por', null).order('ocurrido_at', { ascending: false }).limit(5)) : [],
           leer<unknown[]>(db.from('entregas').select('id').limit(1)),
         ]);
         return [
+          ...(relevos.length ? [`NOTAS DEL TURNO ANTERIOR SIN LEER: ${relevos.length}`, ...relevos.map((r) => `${fecha(r.ocurrido_at)}: «${r.texto}»`)] : []),
           `ENTREGAS SIN CERRAR: ${total(abiertas)}`,
           ...lista(abiertas, (e) => `[${fichaEntrega(e)}] ${e.proveedor || 'proveedor sin nombre'} ${e.numero}, empezada ${fecha(e.iniciada_at)}${nombreTienda(e.tienda_id)}`, 5),
           ...diceDiferencias(difs, 8),
           `CADUCIDADES QUE HAY QUE MIRAR HOY: ${tareas.length}`,
-          ...lista(tareas, (t) => `[${ficha('tarea', t.id, `¿Cuántas quedan de ${t.producto}?`)}] ${t.producto}: ${t.motivo}${nombreTienda(t.tienda_id)}`, 8),
-          `ROTURAS ESPERANDO LA APROBACIÓN DE LA OFICINA: ${total(roturas)}`,
+          ...lista(tareas, (t) => `[${fichaLote(t.lote_id ?? t.linea_id!, t.producto)}] ${t.producto}: ${t.motivo}${nombreTienda(t.tienda_id)}`, 8),
+          `ROTURAS ESPERANDO APROBACIÓN: ${total(roturas)}`,
           ...(u.oficina ? lista(roturas, diceRotura, 5) : []),
           ...(u.oficina ? [`RECLAMACIONES LISTAS PARA ENVIAR: ${total(casos)}`, ...lista(casos, diceCaso, 5)] : []),
           ...(enTienda ? [`PROVEEDORES QUE SUELEN VENIR HOY Y NO HAN LLEGADO: ${esperadas.length}`, ...lista(esperadas, (e) => `${e.proveedor}, sobre las ${e.hora}`)] : []),
@@ -243,21 +256,41 @@ export async function herramientas(db: Db, u: Perfil) {
       },
     },
     ver_caducidades: {
-      description: 'Lotes que caducan pronto, por orden. Es lo que entró, no lo que queda.',
+      description: 'Lotes ya caducados que nadie ha retirado y lotes que caducan pronto, por orden, con lo último que alguien dijo de cada uno. Hace falta para ofrecer la acción lote.',
       parameters: { properties: { dias: { type: 'INTEGER', description: 'Cuántos días hacia delante; 14 si no se dice' } } },
       hacer: async (a) => {
         const dias = Math.min(Math.max(Math.round(Number(a.dias)) || 14, 0), 90);
         const tienda = tiendaDe(a);
-        let q = db.from('lineas').select('id, nombre, lote, caducidad, contado, revisado, danado, danado_revisado, producto_id, tareas(quedan, accion), entregas!inner(estado, tienda_id)')
-          .eq('entregas.estado', 'cerrada').gte('caducidad', hoy()).lte('caducidad', mas(hoy(), dias));
-        if (tienda) q = q.eq('entregas.tienda_id', tienda);
-        const entraron = (l: Lote) => (l.revisado ?? l.contado ?? 0) - (l.danado_revisado ?? l.danado);
-        const ls = (await leer<(Lote & { entregas: { tienda_id: string } })[]>(q.order('caducidad').limit(MAX_FILAS)))
-          // Settled lots are left out, as in the app.
-          .filter((l) => entraron(l) > 0 && !l.tareas.some((t) => t.quedan === 0 || t.accion === 'donar' || t.accion === 'tirar'));
+        let q = db.from('lotes_vivos').select().or(`caducidad.gte.${mas(hoy(), -7)},quedan.gt.0`).lte('caducidad', mas(hoy(), dias));
+        if (tienda) q = q.eq('tienda_id', tienda);
+        const ls = await leer<Lote[]>(q.order('caducidad').limit(MAX_FILAS));
+        const pasados = ls.filter((l) => l.caducidad < hoy());
+        const dice = (l: Lote) =>
+          `[${fichaLote(l.lote_id ?? l.linea_id!, l.nombre)}] ${fichaProducto(l.producto_id, l.nombre)}${l.nombre}: ${l.caducidad < hoy() ? 'caducó' : 'caduca'} ${fecha(l.caducidad)}${l.lote ? `, lote ${l.lote}` : ''}, ` +
+          `${l.quedan === null ? `${l.linea_id ? 'entraron' : 'había'} ${medida(l.cuantas, l.en)}` : `quedaban ${medida(l.quedan, l.quedan_en ?? 'cajas')} el ${fecha(l.hecha_at!)}${l.accion === 'rebajar' ? `, rebajadas${l.descuento ? ` un ${l.descuento} %` : ''}` : ''}`}` +
+          nombreTienda(l.tienda_id);
         return [
-          `LOTES QUE CADUCAN EN LOS PRÓXIMOS ${dias} DÍAS: ${total(ls)}`,
-          ...lista(ls, (l) => `${fichaProducto(l.producto_id, l.nombre)}${l.nombre}: caduca ${fecha(l.caducidad)}${l.lote ? `, lote ${l.lote}` : ''}, entraron ${cantidad(entraron(l))}${nombreTienda(l.entregas.tienda_id)}`),
+          `LOTES YA CADUCADOS QUE NADIE HA DICHO QUE SE HAYAN RETIRADO: ${total(pasados)}`,
+          ...lista(pasados.reverse(), dice, 8),
+          `LOTES QUE CADUCAN EN LOS PRÓXIMOS ${dias} DÍAS: ${total(ls.filter((l) => l.caducidad >= hoy()))}`,
+          ...lista(ls.filter((l) => l.caducidad >= hoy()), dice),
+        ];
+      },
+    },
+    ver_resumen: u.oficina && {
+      description: 'Los números de cada tienda: por cobrar, cobrado, tirado por caducidad, donado, salvado al rebajar y roto, en euros a coste. Para "cómo va la semana", "cuánto tiramos" o comparar tiendas. No hay datos por empleado.',
+      parameters: { properties: { periodo: { type: 'STRING', enum: ['semana', 'anterior', 'mes'], description: 'Esta semana, la semana pasada o este mes' } }, required: ['periodo'] },
+      hacer: async (a) => {
+        const periodo = ['semana', 'anterior', 'mes'].find((x) => x === a.periodo) ?? 'semana';
+        const tienda = tiendaDe(a);
+        const ps = (await leer<Panel[]>(db.rpc('panel'))).filter((x) => x.periodo === periodo && (!tienda || x.tienda_id === tienda));
+        const suma = (k: keyof Panel) => ps.reduce((t, x) => t + Number(x[k]), 0);
+        const dice = (de: (k: keyof Panel) => number) =>
+          `${de('entregas')} entregas, ${de('incidencias')} con reclamación; por cobrar ahora ${euros(de('por_cobrar'))}, cobrado ${euros(de('cobrado'))}, tirado ${euros(de('tirado'))}, donado ${euros(de('donado'))}, salvado al rebajar ${euros(de('salvado'))}, roto en tienda ${euros(de('roto'))}`;
+        return [
+          `${{ semana: 'ESTA SEMANA', anterior: 'LA SEMANA PASADA', mes: 'ESTE MES' }[periodo]}, EN TOTAL: ${dice(suma)}`,
+          ...(ps.length > 1 ? ps.map((x) => `${tiendas.find((t) => t.id === x.tienda_id)?.nombre}: ${dice((k) => Number(x[k]))}`) : []),
+          ...(suma('sin_precio') ? [`${suma('sin_precio')} anotaciones no cuentan: su producto nunca vino con precio.`] : []),
         ];
       },
     },
@@ -308,7 +341,14 @@ export async function herramientas(db: Db, u: Perfil) {
             type: 'OBJECT',
             properties: {
               tipo: { type: 'STRING', enum: accionesPara({ enTienda, oficina: u.oficina }) },
-              producto: T('Clave del producto, para rotura y contar'),
+              producto: T('Clave del producto, para rotura, contar y fecha'),
+              lote: T('Para lote, la clave del lote que dio ver_caducidades, como "t3". Para fecha, el lote impreso si se ha leído'),
+              cuantas: { type: 'NUMBER', description: 'Para lote y fecha, cuántas quedan, solo si la persona lo ha dicho; 0 si ya no hay' },
+              en: { type: 'STRING', enum: ['uds', 'cajas'], description: 'Si habla de unidades sueltas o de cajas' },
+              que: { type: 'STRING', enum: [...QUE], description: 'Para lote, qué quiere hacer con lo que queda, solo si lo ha dicho' },
+              descuento: { type: 'NUMBER', description: 'Para lote con rebajar, el % si lo ha dicho' },
+              caducidad: T('Para fecha, AAAA-MM-DD, solo si la persona la ha dicho o se ve en su foto'),
+              texto: T('Para relevo, la nota con las palabras de la persona'),
               nombre: T('Para una rotura de un producto sin ficha, su nombre'),
               cajas: { type: 'NUMBER', description: 'Para rotura, solo si la persona ha dicho cuántas' },
               motivo: { type: 'STRING', enum: MOTIVOS, description: 'Para rotura. "Merma" es solo lo caducado o pasado' },
@@ -330,6 +370,7 @@ export async function herramientas(db: Db, u: Perfil) {
   return {
     fichas,
     productos,
+    lotes,
     declaradas: [
       ...activas.map(([name, h]) => {
         const properties = { ...h.parameters?.properties, ...(conTienda || {}) };

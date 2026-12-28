@@ -15,7 +15,7 @@ servir(async (req) => {
   const db = clienteAgente();
   const { data } = await db.from('tarjetas').select('perfil_id, perfiles!inner(rol)').eq('huella', huella).eq('activa', true).maybeSingle();
   const t = data as unknown as { perfil_id: string; perfiles: { rol: string } } | null;
-  if (t?.perfiles.rol !== 'tienda') return no();
+  if (!t || !['tienda', 'encargado'].includes(t.perfiles.rol)) return no();
 
   const { data: u } = await db.auth.admin.getUserById(t.perfil_id);
   if (!u.user?.email) return no();

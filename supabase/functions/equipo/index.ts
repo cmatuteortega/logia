@@ -30,6 +30,7 @@ servir(async (req) => {
     if (error && error.code !== 'email_exists') throw error;
     const { error: fallo } = await db.rpc('alta_persona', {
       quien: usuarioDe(req), persona: p.id, nombre_persona: p.nombre, en_tienda: p.tienda_id, resumen: p.huella,
+      con_rol: p.encargado === true ? 'encargado' : 'tienda',
     });
     if (!fallo) return json(200, {});
     // Left without a profile it could do nothing, but it would stay there for good.

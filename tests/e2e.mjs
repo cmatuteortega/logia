@@ -173,7 +173,7 @@ await recorrido(async () => {
   paso('conversaciones guardadas en el móvil: seguir, reintentar, volver a una y borrar');
   await t.atras();
   await t.atras();
-  await t.boton(/Huertas del Tajo/);
+  await t.boton(/^Huertas del Tajo/);
   await t.ver('Por revisar');
   await t.captura('09-recepcion');
   paso('Alba contesta con los datos de la tienda, lleva a la ficha y prepara una rotura sin guardarla');
@@ -257,7 +257,7 @@ await recorrido(async () => {
   assert.ok(conductor.producto_id);
   await o.page.reload();
   await o.boton(/^Roturas/);
-  await o.page.getByText('Yogur natural').click();
+  await o.boton(/^Yogur natural Merma/);
   await o.captura('14-aprobar-rotura');
   await o.boton('Aprobar', { exact: true });
   await hasta(async () => (await deCentro('roturas')).some((r) => r.estado === 'aprobada'), 'la aprobación');
@@ -267,12 +267,91 @@ await recorrido(async () => {
   await t.page.reload();
   await t.boton(/^Notificaciones/);
   await t.captura('15-notificaciones');
-  await t.page.getByText('¿Cuántas quedan?').first().click();
+  await t.page.getByText('¿Cuántas quedan de Mango Kent?').last().click();
   await t.page.getByLabel('¿Cuántas quedan?', { exact: true }).fill('3');
+  await t.boton('−50 %');
   await t.captura('16-tarea');
   await t.boton('Guardar', { exact: true });
-  await hasta(async () => (await deCentro('tareas', 'quedan, accion')).some((x) => x.quedan === 3 && x.accion === 'rebajar'), 'la tarea');
+  await hasta(async () => (await deCentro('tareas', 'quedan, accion, descuento')).some((x) => x.quedan === 3 && x.accion === 'rebajar' && x.descuento === 50), 'la tarea');
   paso('aviso de caducidad respondido');
+
+  // ---- A note of several pages, and a line with two dates ------------------
+  await t.boton(/^Recepcionar/);
+  await t.boton('Tiene varias páginas');
+  await t.foto();
+  await t.ver('Página 2');
+  await t.captura('40-camara-paginas');
+  await t.foto();
+  await t.boton('Leer las 2 páginas');
+  await t.ver(/Las líneas suman 100,00\s€ y el albarán dice 150,00/);
+  await t.captura('41-falta-pagina');
+  await t.boton('Añadir una página');
+  await t.foto();
+  await t.ver('Nata');
+  await t.ver('0 de 3 líneas');
+  assert.equal(await t.page.getByText('¿Falta una página?').count(), 0);
+  await t.page.getByText('Queso fresco').click();
+  await t.page.getByLabel('Cajas', { exact: true }).fill('10');
+  await t.boton('Comprobar');
+  await t.ver('1 de 3 líneas');
+  await t.page.getByText('Queso fresco').click();
+  await t.boton('Hay cajas con otra fecha');
+  await t.page.getByLabel('Su caducidad').fill(new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10));
+  await t.page.getByLabel('Cajas con esa fecha', { exact: true }).fill('4');
+  await t.ver(/quedan 6 cajas con/);
+  await t.captura('42-dos-fechas');
+  await t.boton('Guardar línea');
+  await t.boton('Aceptar Mantequilla');
+  await t.page.getByText('Nata').click();
+  await t.page.getByLabel('Cajas', { exact: true }).fill('4');
+  await t.boton('Comprobar');
+  await t.ver('3 de 3 líneas');
+  await t.boton('Corregir el albarán');
+  await t.captura('43-datos-iva');
+  await t.atras();
+  await t.boton('Cerrar recepción');
+  await hasta(async () => (await deCentro('entregas', 'proveedor, estado, total')).some((e) => e.proveedor === 'Lácteos Duero' && e.estado === 'cerrada' && e.total === 156), 'el albarán de tres páginas');
+  assert.deepEqual((await deCentro('lotes', 'nombre, cuantas, en')), [{ nombre: 'Queso fresco', cuantas: 4, en: 'cajas' }]);
+  paso('albarán de varias páginas, la que faltaba después, y una línea con dos fechas');
+
+  // ---- Shelf dates and the note for the next shift -------------------------
+  await t.boton(/^Revisar/);
+  await t.boton(/^Caducidades/);
+  await t.captura('44-caducidades');
+  await t.boton('Apuntar una fecha de la balda');
+  await t.page.getByLabel('Buscar', { exact: true }).fill('nata');
+  await t.page.getByText('Nata').click();
+  await t.boton('Leer la fecha con una foto');
+  await t.foto();
+  await t.page.waitForFunction(() => document.querySelector('input[type=date]')?.value);
+  await t.boton('Unidades');
+  await t.page.getByLabel('¿Cuántas hay?', { exact: true }).fill('9');
+  await t.captura('45-fecha-balda');
+  await t.boton('Guardar la fecha');
+  await hasta(async () => (await deCentro('lotes', 'nombre, cuantas, en, lote')).some((x) => x.nombre === 'Nata' && x.cuantas === 9 && x.en === 'uds' && x.lote === 'PR-7731'), 'la fecha de la balda');
+  await t.ver(/había 9 uds/);
+
+  const { data: luis } = await admin.from('perfiles').select('id').eq('cadena_id', c.cadena.id).eq('nombre', 'Luis').single();
+  await admin.from('relevos').insert({ id: crypto.randomUUID(), cadena_id: c.cadena.id, tienda_id: c.centro, texto: 'La cámara de lácteos pita', creado_por: luis.id, ocurrido_at: new Date().toISOString() });
+  await t.page.reload();
+  await t.boton(/^Nota de Luis/);
+  await t.boton('Enterado');
+  await t.cortar();
+  await t.page.getByLabel('Para el siguiente turno').fill('He pedido más bolsas');
+  await t.captura('46-relevo');
+  await t.boton('Dejar la nota');
+  await t.ver('¿Qué hago ahora?');
+  assert.equal(await t.page.getByText('Nota de Luis').count(), 0);
+  await t.volver();
+  await hasta(async () => (await deCentro('relevos', 'texto, visto_por')).filter((r) => (r.texto.startsWith('He pedido') ? !r.visto_por : r.visto_por)).length === 2, 'el relevo');
+  paso('fecha leída en la balda, y la nota de un turno a otro sin cobertura');
+
+  await o.page.reload();
+  await o.boton('Resumen de la semana');
+  await o.ver('Tienda a tienda');
+  await o.captura('47-resumen');
+  await o.atras();
+  paso('la oficina ve lo que suma cada tienda');
 
   // ---- Product sheets ------------------------------------------------------
   await t.boton('Buscar o escanear un producto');

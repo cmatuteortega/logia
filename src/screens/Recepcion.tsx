@@ -1,7 +1,7 @@
 import Header from '../components/Header';
 import { IconCheck, IconEtiqueta, IconRevisar, IconRotura, IconWarning } from '../components/icons';
 import { Aviso, Body, Button, Dato, Estado, Footer, Foto, ListRow, Marca, SectionTitle } from '../components/ui';
-import { cantidad } from '../../supabase/functions/_shared/reglas';
+import { cantidad, euros } from '../../supabase/functions/_shared/reglas';
 import { cadTexto, contadoDe, danadoDe, diaTexto, estadoEntrega, estadoLinea, hora, porRevisar, type Diferencia } from '../datos/logica';
 import type { Datos, Entrega, Linea } from '../datos/tipos';
 
@@ -10,7 +10,8 @@ type Props = {
   entrega: Entrega;
   onBack: () => void;
   onProducto: (id: string) => void;
-  onDiferencia: (d: Diferencia) => void;
+  /** Missing for whoever does not decide on them. */
+  onDiferencia?: (d: Diferencia) => void;
   /** Missing when this person cannot record one here. */
   onRotura?: () => void;
 };
@@ -20,7 +21,8 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
   const pendientes = entrega.lineas.filter((l) => porRevisar(entrega, l));
   const resto = entrega.lineas.filter((l) => !porRevisar(entrega, l));
   const comprobadas = entrega.lineas.filter((l) => l.contado !== null).length;
-  const documento = entrega.fotos.find((f) => f.tipo === 'albaran');
+  const paginas = entrega.fotos.filter((f) => f.tipo === 'albaran');
+  const impuestos = entrega.impuestos ?? [];
   const evidencias = entrega.fotos.filter((f) => f.tipo === 'incidencia');
 
   const lista = (lineas: Linea[]) =>
@@ -94,11 +96,24 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
         <div>
           <SectionTitle>Documento</SectionTitle>
           <ListRow
-            lead={<Foto foto={documento} alt="Albarán" />}
-            title="Albarán original"
+            lead={<Foto foto={paginas[0]} alt="Albarán" />}
+            title={paginas.length > 1 ? `Albarán original · ${paginas.length} fotos` : 'Albarán original'}
             sub={`Recibido por ${datos.personas[entrega.creada_por] ?? 'la tienda'}`}
             last
           />
+          {!!entrega.total && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, margin: '6px 0' }}>
+              <Dato label="Total con IVA">{euros(entrega.total)}</Dato>
+              {impuestos.length > 0 && <Dato label="IVA">{impuestos.map((i) => `${euros(i.cuota)} al ${cantidad(i.tipo)} %`).join(' · ')}</Dato>}
+            </div>
+          )}
+          {paginas.length > 1 && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+              {paginas.slice(1).map((f) => (
+                <Foto key={f.id} foto={f} alt="Página del albarán" size={104} />
+              ))}
+            </div>
+          )}
           {evidencias.length > 0 && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
               {evidencias.map((f) => (
@@ -108,13 +123,13 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
           )}
         </div>
       </Body>
-      {(onRotura || pendientes.length > 0) && <Footer>
+      {(onRotura || (onDiferencia && pendientes.length > 0)) && <Footer>
         {onRotura && (
           <Button onClick={onRotura} variant="dangerOutline" icon={<IconRotura size={22} />} style={{ flex: '1 1 0' }}>
             Roturar
           </Button>
         )}
-        {pendientes.length > 0 && (
+        {onDiferencia && pendientes.length > 0 && (
           <Button
             onClick={() => onDiferencia({ entrega, linea: pendientes[0] })}
             icon={<IconRevisar size={22} />}

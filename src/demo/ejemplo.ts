@@ -1,7 +1,7 @@
 // Sample warehouse for the demo: products, deliveries and breakages that refer to each other,
 // dated around today. Only the demo may import this file.
 import { AJUSTES, type Fallo, type LineaLeida } from '../../supabase/functions/_shared/reglas';
-import type { AlbaranLeido, Base, Entrega, Linea, ProductoBase, Persona, Resultado, Rotura, Usuario } from '../datos/tipos';
+import type { AlbaranLeido, Base, Entrega, FilaPanel, Linea, ProductoBase, Persona, Resultado, Rotura, Usuario } from '../datos/tipos';
 
 const cuando = (dias: number, hhmm: string) => {
   const d = new Date();
@@ -80,6 +80,12 @@ const rotura = (x: Partial<Rotura> & Pick<Rotura, 'id' | 'nombre' | 'producto_id
   tienda_id: TIENDA, entrega_id: null, linea_id: null, observaciones: '', estado: 'pendiente', creada_por: JAVI, fotos: [], ...x,
 });
 
+const PANEL: FilaPanel[] = [
+  { periodo: 'semana', tienda_id: TIENDA, entregas: 9, incidencias: 3, por_cobrar: 0, cobrado: 0, tirado: 18.4, donado: 6.1, salvado: 26.4, roto: 14.5, sin_precio: 0 },
+  { periodo: 'anterior', tienda_id: TIENDA, entregas: 14, incidencias: 4, por_cobrar: 0, cobrado: 34.8, tirado: 41.2, donado: 12.2, salvado: 31.7, roto: 29, sin_precio: 1 },
+  { periodo: 'mes', tienda_id: TIENDA, entregas: 48, incidencias: 13, por_cobrar: 0, cobrado: 112.6, tirado: 137.5, donado: 40.3, salvado: 96.8, roto: 66.4, sin_precio: 1 },
+];
+
 export const BASE: Base = {
   entregas: ENTREGAS,
   productos: PRODUCTOS,
@@ -88,8 +94,14 @@ export const BASE: Base = {
     rotura({ id: 'x-2', nombre: AGUACATE.nombre, producto_id: AGUACATE.ean, cajas: 1, motivo: 'Caja aplastada', origen: 'balda', ocurrida_at: cuando(-6, '17:10'), estado: 'aprobada' }),
   ],
   recuentos: [],
+  // Marked down yesterday and due today: the question is whether it worked.
+  lotes: [{ id: 'lt-1', tienda_id: TIENDA, producto_id: LECHE.ean, nombre: LECHE.nombre, lote: 'LC-109', caducidad: fecha(-1), uds_caja: LECHE.uds, cuantas: 9, en: 'uds', ocurrido_at: cuando(-4, '18:20') }],
   tareas: [
-    { id: 'k-1', tienda_id: TIENDA, linea_id: 'l-681', producto_id: YOGUR.ean, producto: YOGUR.nombre, motivo: `Caduca mañana · lote ${YOGUR.lote}`, caducidad: fecha(1), dia: fecha(0), estado: 'pendiente', quedan: null, accion: null, hecha_at: null },
+    { id: 'k-1', tienda_id: TIENDA, linea_id: 'l-681', lote_id: null, producto_id: YOGUR.ean, producto: YOGUR.nombre, motivo: `Caduca mañana · lote ${YOGUR.lote}`, caducidad: fecha(1), dia: fecha(0), estado: 'pendiente', quedan: null, en: 'cajas', uds_caja: YOGUR.uds, accion: null, descuento: null, hecha_at: null },
+    { id: 'k-0', tienda_id: TIENDA, linea_id: null, lote_id: 'lt-1', producto_id: LECHE.ean, producto: LECHE.nombre, motivo: 'Caduca mañana · lote LC-109', caducidad: fecha(-1), dia: fecha(-2), estado: 'hecha', quedan: 9, en: 'uds', uds_caja: LECHE.uds, accion: 'rebajar', descuento: 30, hecha_at: cuando(-2, '10:05') },
+  ],
+  relevos: [
+    { id: 'n-1', tienda_id: TIENDA, texto: 'La cámara de lácteos pita desde las siete. He avisado al técnico, viene hoy por la mañana.', creado_por: 'e-003', ocurrido_at: cuando(-1, '21:40'), visto_por: null },
   ],
   esperadas: [
     { proveedor: 'Verduras Gandía', veces: 8, semanas: 8, hora: '14:00', lineas: 8 },
@@ -99,12 +111,13 @@ export const BASE: Base = {
   ],
   casos: [],
   subidas: [{ id: 's-1', nombre: TOMATE.nombre, proveedor: 'Hortalizas del Sur', antes: 7.9, ahora: 8.7 }],
+  panel: PANEL,
   ajustes: AJUSTES,
   tiendas: { [TIENDA]: EMPRESA.tienda },
-  personas: Object.fromEntries(EMPLEADOS.map((e) => [e.id, e.nombre])),
+  personas: { ...Object.fromEntries(EMPLEADOS.map((e) => [e.id, e.nombre])), 'e-003': 'Nerea Gil' },
 };
 
-export const EQUIPO: Persona[] = EMPLEADOS.map((e) => ({ id: e.id, nombre: e.nombre, oficina: e.oficina, tienda_id: e.tienda_id, tarjeta_desde: e.oficina ? null : cuando(-90, '09:00') }));
+export const EQUIPO: Persona[] = EMPLEADOS.map((e) => ({ id: e.id, nombre: e.nombre, oficina: e.oficina, encargado: false, tienda_id: e.tienda_id, tarjeta_desde: e.oficina ? null : cuando(-90, '09:00') }));
 
 /** Claims already on their way when the demo starts. */
 export const CASOS_INICIALES: Record<string, { estado: 'enviada' | 'cobrada'; abono: string }> = {
@@ -118,6 +131,7 @@ const HISTORIAL: Fallo[] = [{ clave: AGUACATE.ean, faltaron: 2, danadas: 0 }, { 
 /** What the demo "reads" from any delivery note. */
 export const ALBARAN = (): AlbaranLeido => ({
   proveedor: 'Frutas Beltrán', numero: 'ALB-2026-12480', fecha: corta(0), palets: 1, historial: HISTORIAL,
+  impuestos: [{ tipo: 4, base: 1273.2, cuota: 50.93 }], total: 1324.13,
   lineas: [{ ...leida(PLATANO, 18), caducidad: null }, leida(NARANJA, 30), leida(AGUACATE, 24), leida(MANGO, 12), leida(LIMA, 6)],
 });
 

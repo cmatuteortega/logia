@@ -61,7 +61,7 @@ test('cada herramienta contesta y cada uno ve lo suyo', async () => {
   const pendientes = await mirar(c.marta, 'ver_pendientes');
   assert.match(pendientes, /ENTREGAS SIN CERRAR: 1\n/);
   assert.match(pendientes, /DIFERENCIAS SIN REVISAR: 1\n\[d\d+\] Leche fresca: llegaron 8 de 10/);
-  assert.match(pendientes, /ROTURAS ESPERANDO LA APROBACIÓN DE LA OFICINA: 1/);
+  assert.match(pendientes, /ROTURAS ESPERANDO APROBACIÓN: 1/);
   assert.ok(!/RECLAMACIONES|Pan/.test(pendientes));
   assert.deepEqual(ofrecidas().filter((x) => /reclama|subidas/.test(x)), []);
   assert.ok(!tiposDeAccion().includes('reclamaciones'));
@@ -140,4 +140,44 @@ test('el resumen de una conversación larga no trae cifras que nadie dijo', asyn
   assert.deepEqual([bien.status, bien.resumen], [200, 'Quería registrar leche rota.']);
   assert.match(pedidas[0].contents[0].parts[0].text, /Antes: Buscaba pan\nEmpleado: hay dos leches rotas\nAlba: Ábrela/);
   assert.equal((await alba(c.marta, { resumir }, { resumen: 'Había 58 leches' })).status, 502);
+});
+
+test('lo que se cuenta de un lote, una fecha o el relevo abre su pantalla con lo dicho', async () => {
+  const lote = (d) => d.match(/\[(t\d+)\] \[p\d+\] Leche fresca/)[1];
+  const r = await alba(
+    c.marta,
+    'de la leche fresca quedan 6 cajas y las rebajo al 40',
+    [['ver_caducidades', {}]],
+    [['responder', (d) => ({
+      respuesta: 'Te lo dejo puesto.',
+      acciones: [
+        { tipo: 'lote', lote: lote(d), cuantas: 6, en: 'cajas', que: 'rebajar', descuento: 40 },
+        { tipo: 'lote', lote: 't99', cuantas: 6 },
+        { tipo: 'relevo', texto: 'Quedan 58 leches' },
+      ],
+    })]],
+  );
+  const { data: linea } = await c.marta.from('lineas').select('id').eq('nombre', 'Leche fresca').single();
+  assert.deepEqual(r.acciones, [{ tipo: 'lote', lote: linea.id, nombre: 'Leche fresca', cuantas: 6, en: 'cajas', que: 'rebajar', descuento: 40 }]);
+
+  const nota = await alba(c.marta, 'dile al turno de tarde que la cámara pita', [['responder', { respuesta: 'Ábrela.', acciones: [{ tipo: 'relevo', texto: 'La cámara pita' }] }]]);
+  assert.deepEqual(nota.acciones, [{ tipo: 'relevo', texto: 'La cámara pita' }]);
+});
+
+test('una foto se lee una vez y lo que se ve cuenta como dicho', async () => {
+  const caducidad = dia(3);
+  const visto = { que_es: 'una etiqueta', producto: 'Leche fresca', ean: '', lote: 'LF-9', caducidad: caducidad.split('-').reverse().join('/'), detalle: '' };
+  const r = await alba(c.marta, { pregunta: '', imagen: 'AAAA' }, visto, [['buscar_productos', { texto: 'leche fresca' }]], [['responder', (d) => ({
+    respuesta: '¿Cuántas hay?',
+    acciones: [{ tipo: 'fecha', producto: d.match(/\[(p\d+)\] Leche fresca/)[1], caducidad, lote: 'LF-9', cuantas: 12, en: 'uds' }],
+  })]]);
+  assert.match(r.visto, /Leche fresca/);
+  assert.match(pedidas[1].contents.at(-1).parts[0].text, /^\[Manda una foto: /);
+  assert.deepEqual(r.acciones.map((a) => [a.tipo, a.caducidad, a.lote, a.cuantas]), [['fecha', caducidad, 'LF-9', null]], 'nobody said how many');
+});
+
+test('los números de la cadena son solo para la oficina', async () => {
+  assert.match(await mirar(c.ana, 'ver_resumen', { periodo: 'semana' }), /por cobrar ahora 60,00\s€/);
+  await mirar(c.marta, 'ver_pendientes');
+  assert.ok(!ofrecidas().includes('ver_resumen'));
 });

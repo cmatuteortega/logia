@@ -98,7 +98,8 @@ export async function cambiar<T extends keyof Tablas>(tabla: T, id: string, fn: 
 /** The delivery an operation has to wait for: the server does not have it as it is here, so it
  *  would refuse whatever is said about it. */
 export const esperaA = (o: OperacionLocal, entregas: EntregaLocal[]) =>
-  entregas.find((e) => e.rev > e.revSubida && (e.id === o.args.p?.entrega_id || e.lineas.some((l) => l.id === o.args.linea)));
+  entregas.find((e) => e.rev > e.revSubida && (e.id === o.args.p?.entrega_id
+    || e.lineas.some((l) => l.id === o.args.linea || l.id === o.args.p?.linea_id || l.lotes?.some((x) => x.id === o.args.p?.lote_id))));
 
 /** An edit made by a person: bumps the revision so it gets uploaded. */
 export const editar = (id: string, fn: (e: Entrega) => Partial<Entrega>) =>

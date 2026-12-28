@@ -12,6 +12,8 @@ type Props = {
   onSend: () => void;
   placeholder?: string;
   leadingIcon?: boolean;
+  /** There is a photo waiting: it can be sent without a word. */
+  conFoto?: boolean;
 };
 
 /**
@@ -19,7 +21,7 @@ type Props = {
  * sending is always a separate deliberate tap, so a slip of the thumb never fires
  * a message.
  */
-export default function AIInputBar({ value, onChange, onSend, placeholder, leadingIcon }: Props) {
+export default function AIInputBar({ value, onChange, onSend, placeholder, leadingIcon, conFoto = false }: Props) {
   const { transcribir } = useFuente();
   const [aviso, setAviso] = useState<string | null>(null);
   const [oyendo, setOyendo] = useState(false);
@@ -74,7 +76,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
     }
   };
 
-  const hasDraft = !!value.trim() && !dictating;
+  const hasDraft = (conFoto || !!value.trim()) && !dictating;
   const active = hasDraft || dictating;
 
   return (
@@ -127,7 +129,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
         onPointerDown={() => {
           // Releasing outside the button gives no click, and the next tap would be lost.
           justDictated.current = false;
-          if (value.trim()) return;
+          if (conFoto || value.trim()) return;
           startDictation();
         }}
         onPointerUp={stopDictation}

@@ -2,6 +2,8 @@ import {
   ArrowUp,
   Bell,
   Boxes,
+  Camera,
+  ChartNoAxesColumn,
   CalendarClock,
   Check,
   CircleHelp,
@@ -15,6 +17,7 @@ import {
   History,
   ImagePlus,
   LogOut,
+  MessageSquareText,
   MessagesSquare,
   Mic,
   Minus,
@@ -63,6 +66,10 @@ export const IconNuevaConversacion = icon(SquarePen);
 export const IconFijar = icon(Pin);
 export const IconBorrar = icon(Trash2);
 export const IconSinFicha = icon(CircleHelp);
+
+export const IconRelevo = icon(MessageSquareText);
+export const IconCamara = icon(Camera);
+export const IconResumen = icon(ChartNoAxesColumn);
 
 export const IconArrowUp = icon(ArrowUp);
 export const IconBack = icon(ChevronLeft);

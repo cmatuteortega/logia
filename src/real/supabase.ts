@@ -24,25 +24,32 @@ export function usuarioGuardado(): Usuario | null {
 }
 
 async function abrirPerfil(id: string): Promise<Usuario> {
+  const u = await leerPerfil(id);
+  if (u) return u;
+  await db.auth.signOut({ scope: 'local' });
+  throw new Error('Tu usuario todavía no tiene tienda asignada.');
+}
+
+/** Null without coverage too: whoever is already in stays in. */
+export async function leerPerfil(id: string): Promise<Usuario | null> {
   const { data } = await db
     .from('perfiles')
     .select('id, cadena_id, tienda_id, nombre, rol, tiendas(nombre), cadenas(nombre)')
     .eq('id', id)
     .maybeSingle();
-  if (!data) {
-    await db.auth.signOut({ scope: 'local' });
-    throw new Error('Tu usuario todavía no tiene tienda asignada.');
-  }
+  if (!data) return null;
   const p = data as unknown as {
     id: string; cadena_id: string; tienda_id: string | null; nombre: string; rol: string;
     tiendas: { nombre: string } | null; cadenas: { nombre: string };
   };
   const oficina = p.rol === 'oficina';
+  const encargado = p.rol === 'encargado';
   const usuario: Usuario = {
     id: p.id,
     nombre: p.nombre,
     oficina,
-    cargo: !oficina ? 'Operario' : p.tienda_id ? 'Responsable' : 'Oficina',
+    encargado,
+    cargo: encargado ? 'Encargado' : !oficina ? 'Operario' : p.tienda_id ? 'Responsable' : 'Oficina',
     cadena_id: p.cadena_id,
     cadena: p.cadenas.nombre,
     tienda_id: p.tienda_id,
@@ -103,13 +110,14 @@ const fallo = (error: unknown) =>
 
 export async function leer<T extends keyof Lecturas>(
   tipo: T,
-  entrada: { imagen?: Blob; audio?: Blob; producto?: string },
+  entrada: { imagen?: Blob; imagenes?: Blob[]; audio?: Blob; producto?: string },
 ): Promise<Lecturas[T]> {
   const { data, error } = await db.functions.invoke('leer', {
     body: {
       ...entrada,
       tipo,
       imagen: entrada.imagen && (await base64(entrada.imagen)),
+      imagenes: entrada.imagenes && (await Promise.all(entrada.imagenes.map(base64))),
       audio: entrada.audio && (await base64(entrada.audio)),
     },
   });
@@ -117,13 +125,13 @@ export async function leer<T extends keyof Lecturas>(
   return data as Lecturas[T];
 }
 
-const paraAlba = (ts: Turno[]) => ts.map(({ role, text, at }) => ({ role, text, at }));
+const paraAlba = (ts: Turno[]) => ts.map(({ role, text, visto, at }) => ({ role, text: [text, visto && `[Manda una foto: ${visto}]`].filter(Boolean).join('\n'), at }));
 
-export async function preguntarAlba(pregunta: string, antes: Turno[], resumen: string): Promise<Turno> {
-  const { data, error } = await db.functions.invoke('alba', { body: { pregunta, antes: paraAlba(antes), resumen } });
+export async function preguntarAlba(pregunta: string, antes: Turno[], resumen: string, foto?: Blob): Promise<Turno> {
+  const { data, error } = await db.functions.invoke('alba', { body: { pregunta, antes: paraAlba(antes), resumen, imagen: foto && (await base64(foto)) } });
   if (error) throw fallo(error);
-  const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones' | 'sugerencias'>;
-  return { role: 'ai', text: r.texto, fichas: r.fichas, acciones: r.acciones, sugerencias: r.sugerencias };
+  const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones' | 'sugerencias' | 'visto'>;
+  return { role: 'ai', text: r.texto, visto: r.visto, fichas: r.fichas, acciones: r.acciones, sugerencias: r.sugerencias };
 }
 
 export async function resumirAlba(turnos: Turno[], resumen: string): Promise<string> {

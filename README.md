@@ -48,12 +48,24 @@ Supabase. Vercel only hosts the marketing landing.
   staff with their badges. The rules are columns of `cadenas`, one set per chain, applied by the
   database and kept in limits there; `AJUSTES` and `LIMITES` in `reglas.ts` have to match. Changing
   them needs coverage and goes into `hechos`; phones pick them up with their next refresh.
+- **A date is followed to the end.** Every date of a delivery, and the ones read on a shelf, stays in
+  view (`lotes_vivos`, `lotesDe`) until somebody says that none are left or what was done with them.
+  What has been marked down is asked about again the next day, and what left the shelf in between
+  counts as saved. An expired lot nobody ever mentioned is dropped after a week.
+- **Three roles.** `tienda`, `encargado` (runs one store: approves breakages others recorded there and,
+  if the chain says so, is the only one there who settles differences) and `oficina`. The first screen
+  is the same: what has to be done now for the store, what has to be decided and four figures for the office.
+- **Figures by store, never by person.** `panel()` gives what is owed, recovered, thrown away and
+  saved, at cost, to the office only. There is no ranking of employees on purpose.
+- **Reminders come from the phone.** With the app closed, the phone itself says what expires that day
+  (`src/real/recordatorios.ts`), from what it knew the last time it was open. It cannot say what others
+  have done since: that needs a push service, see `PENDIENTE.md`.
 - **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.
 
 Not built yet: sending and chasing claims without a person, reading invoices to find the
-credit note, and the money panel (phase 3 of the plan).
+credit note, exporting notes, and a desktop back office. Settings stay in the app until there is one.
 
 ## Running locally
 
@@ -87,8 +99,9 @@ npx supabase functions deploy --remote
 ```
 
 Without `--remote`, `db push` goes to the local stack. Push the database before handing out a new
-app: it reads columns an older one does not have, and without them nothing refreshes. Both `db push`
-and `functions deploy` are needed for Alba: its queries use database functions.
+app: it reads columns an older one does not have, and without them nothing refreshes. Deploy the
+functions right after `db push`: Alba's queries use database functions. Phones with the previous app
+keep working.
 `GEMINI_MODEL_ALBA` is an optional secret to give Alba a stronger model than the one that reads
 notes and labels (`GEMINI_MODEL`).
 

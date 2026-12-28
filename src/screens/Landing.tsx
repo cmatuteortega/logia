@@ -1,6 +1,8 @@
 import AIInputBar from '../components/AIInputBar';
-import { IconAjustes, IconBell, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
-import { ActionRow, Vacio, Estado, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
+import { IconAjustes, IconBell, IconChevronRight, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
+import { ActionRow, Vacio, Cifras, Estado, IconButton, LinkButton, ListRow, SectionTitle, TONO } from '../components/ui';
+import type { Aviso } from '../datos/logica';
+import { euro } from './Semana';
 import type { FilaRecepcion } from './Recepciones';
 import type { Usuario } from '../datos/tipos';
 
@@ -11,6 +13,13 @@ type Props = {
   /** Whether anything on this phone has not reached the server yet. */
   envio: { texto: string; alerta: boolean } | null;
   hoy: FilaRecepcion[];
+  /** What somebody has to do something about, the most pressing first. */
+  ahora: Aviso[];
+  onAhora: (a: Aviso) => void;
+  /** This week. Only for whoever runs the chain. */
+  cifras?: { por_cobrar: number; cobrado: number; tirado: number; salvado: number };
+  onResumen: () => void;
+  onRelevo: () => void;
   notifCount: number;
   revisarCount: number;
   roturaCount: number;
@@ -32,7 +41,12 @@ type Props = {
   onBuscar: () => void;
 };
 
+/** Few on purpose: a long list on the first screen is a list nobody reads. */
+const A_LA_VISTA = 3;
+
 export default function Landing({ menu = false, seccion = null, showAsk = true, ...p }: Props) {
+  const enTienda = !!p.usuario.tienda_id;
+  const mas = p.ahora.length - A_LA_VISTA;
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 56, padding: '6px 4px 6px 16px', flexShrink: 0 }}>
@@ -78,6 +92,22 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
 
       <div className="no-shrink" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '6px 16px 12px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {p.cifras && (
+            <button
+              type="button"
+              onClick={p.onResumen}
+              className="press-ghost"
+              aria-label="Resumen de la semana"
+              style={{ appearance: 'none', width: '100%', boxSizing: 'border-box', margin: 0, padding: 14, border: '1px solid var(--border)', borderRadius: 12, background: 'var(--card)', color: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 14 }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', font: '600 15px/1.2 var(--font-sans)', color: 'var(--foreground)' }}>
+                Esta semana
+                <IconChevronRight size={20} />
+              </span>
+              <Cifras items={[{ label: 'Por cobrar', value: euro(p.cifras.por_cobrar) }, { label: 'Cobrado', value: euro(p.cifras.cobrado) }]} />
+              <Cifras items={[{ label: 'Tirado', value: euro(p.cifras.tirado) }, { label: 'Salvado al rebajar', value: euro(p.cifras.salvado) }]} />
+            </button>
+          )}
           {p.usuario.tienda_id && <ActionRow
             primary
             current={seccion === 'recepcionar'}
@@ -86,6 +116,21 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             title="Recepcionar"
             desc="Foto del albarán"
           />}
+          <div style={{ padding: '4px 0' }}>
+            <SectionTitle right={enTienda && <LinkButton onClick={p.onRelevo}>Dejar una nota</LinkButton>}>{enTienda ? '¿Qué hago ahora?' : 'Necesita tu decisión'}</SectionTitle>
+            {p.ahora.slice(0, A_LA_VISTA).map((a, i, vistos) => (
+              <ListRow
+                key={a.id}
+                onClick={() => p.onAhora(a)}
+                lead={<span style={{ width: 8, height: 8, borderRadius: 4, background: TONO[a.tono], flexShrink: 0 }} />}
+                title={a.titulo}
+                sub={a.texto}
+                last={i === vistos.length - 1}
+              />
+            ))}
+            {mas > 0 && <LinkButton onClick={p.onNotif}>{mas === 1 ? 'Y una cosa más' : `Y ${mas} cosas más`}</LinkButton>}
+            {!p.ahora.length && <Vacio>Nada pendiente.</Vacio>}
+          </div>
           <ActionRow
             current={seccion === 'revisar'}
             onClick={p.onRevisar}

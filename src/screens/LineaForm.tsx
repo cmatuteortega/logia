@@ -8,7 +8,7 @@ import { IconFlag, IconRotura, IconWarning } from '../components/icons';
 import { Aviso, Body, BotonVoz, Button, Campo, Footer, Foto, IconButton, LinkButton, PedirFoto, RADIUS, SectionTitle } from '../components/ui';
 import { ErrorLectura, useFuente } from '../datos/fuente';
 import { cadTexto, cajasN, conIncidencia } from '../datos/logica';
-import type { Entrega, FotoRef, Linea } from '../datos/tipos';
+import type { Entrega, FotoRef, Linea, LoteLinea } from '../datos/tipos';
 
 type Props = {
   entrega: Entrega;
@@ -55,6 +55,8 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
   const etiquetaFoto = fotos.filter((f) => f.tipo === 'etiqueta').at(-1);
   const [etiqueta, setEtiqueta] = useState<Etiqueta>('sin_leer');
   const [camara, setCamara] = useState<'etiqueta' | 'incidencia' | null>(null);
+  /** Which of the other dates the label being read is for. */
+  const deLote = useRef<string | null>(null);
   const [oyendo, setOyendo] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -63,6 +65,17 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
   const contar = (contado: number | null) => {
     setTocada(true);
     cambiar({ contado, danado: Math.min(l.danado, contado ?? l.danado) });
+  };
+
+  // Boxes with another date than the first.
+  const lotes = l.lotes ?? [];
+  const enLote = (id: string, c: Partial<LoteLinea>) => setL((x) => ({ ...x, lotes: (x.lotes ?? []).map((y) => (y.id === id ? { ...y, ...c } : y)) }));
+  const otras = lotes.reduce((t, x) => t + (x.cajas ?? 0), 0);
+  const deMas = l.contado !== null && otras > l.contado;
+  const incompleta = lotes.some((x) => !x.caducidad || !x.cajas);
+  const leerEtiqueta = (lote: string | null) => {
+    deLote.current = lote;
+    setCamara('etiqueta');
   };
 
   const index = entrega.lineas.findIndex((x) => x.id === l.id);
@@ -79,10 +92,12 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
       await fuente.editar(entrega.id, (e) => ({ fotos: [...e.fotos, ref] }));
     }
     if (tipo !== 'etiqueta') return;
+    const lote = deLote.current;
     setEtiqueta('leyendo');
     try {
       const r = await fuente.leerEtiqueta(foto, l.nombre);
-      setL((x) => ({ ...x, ean: r.ean || x.ean, lote: r.lote || x.lote, caducidad: r.caducidad ?? x.caducidad }));
+      if (lote) enLote(lote, { ...(r.lote && { lote: r.lote }), ...(r.caducidad && { caducidad: r.caducidad }) });
+      else setL((x) => ({ ...x, ean: r.ean || x.ean, lote: r.lote || x.lote, caducidad: r.caducidad ?? x.caducidad }));
       setEtiqueta(r.caducidad ? 'leida' : 'ilegible');
     } catch (e) {
       setEtiqueta(e instanceof ErrorLectura && e.fallo === 'sin_conexion' ? 'sin_conexion' : 'ilegible');
@@ -144,7 +159,7 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
             accion={
               pendiente && (
                 <Button
-                  onClick={() => setCamara(peticion.tipo === 'caducidad' ? 'etiqueta' : 'incidencia')}
+                  onClick={() => (peticion.tipo === 'caducidad' ? leerEtiqueta(null) : setCamara('incidencia'))}
                   style={{ height: 44, padding: '0 14px', fontSize: 14, flexShrink: 0 }}
                 >
                   Hacer foto
@@ -183,7 +198,7 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
             }}
           >
             <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-              {etiquetaFoto ? <Foto foto={etiquetaFoto} alt="Etiqueta" /> : <PedirFoto onClick={() => setCamara('etiqueta')} label="Fotografiar la etiqueta" size={64} />}
+              {etiquetaFoto ? <Foto foto={etiquetaFoto} alt="Etiqueta" /> : <PedirFoto onClick={() => leerEtiqueta(null)} label="Fotografiar la etiqueta" size={64} />}
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <div style={{ font: '600 17px/1.2 var(--font-heading)', color: 'var(--foreground)', textWrap: 'pretty' }}>
                   {l.nombre}
@@ -216,12 +231,32 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
                 </div>
                 <div style={SMALL}>{ESTADO[etiqueta][1]}</div>
               </div>
-              {etiquetaFoto && etiqueta !== 'leyendo' && <LinkButton onClick={() => setCamara('etiqueta')}>Repetir</LinkButton>}
+              {etiquetaFoto && etiqueta !== 'leyendo' && <LinkButton onClick={() => leerEtiqueta(null)}>Repetir</LinkButton>}
             </div>
           </div>
         )}
         {(corregir || peticion?.tipo === 'caducidad' || etiqueta === 'ilegible' || etiqueta === 'sin_conexion') && (
           <Campo label="Caducidad" type="date" value={l.caducidad ?? ''} onChange={(v) => cambiar({ caducidad: v || null })} />
+        )}
+
+        {(l.caducidad || lotes.length > 0) && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {lotes.map((x) => (
+              <div key={x.id} style={{ padding: 14, border: `1px solid ${deMas ? 'var(--destructive)' : 'var(--border)'}`, borderRadius: RADIUS, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <SectionTitle right={<LinkButton onClick={() => cambiar({ lotes: lotes.filter((y) => y.id !== x.id) })}>Quitar</LinkButton>}>Con otra fecha{x.lote && ` · ${x.lote}`}</SectionTitle>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Campo label="Su caducidad" type="date" value={x.caducidad ?? ''} onChange={(v) => enLote(x.id, { caducidad: v || null })} />
+                  </div>
+                  <PedirFoto onClick={() => leerEtiqueta(x.id)} label="Fotografiar esta etiqueta" size={56} />
+                </div>
+                <StepperRow label="Cajas con esa fecha" hint={l.caducidad && l.contado !== null && !deMas ? `quedan ${cajasN(l.contado - otras)} con ${cadTexto(l.caducidad)}` : 'del total recibido'} value={x.cajas} onChange={(cajas) => enLote(x.id, { cajas })} alert={deMas} />
+              </div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <LinkButton onClick={() => cambiar({ lotes: [...lotes, { id: crypto.randomUUID(), lote: '', caducidad: null, cajas: null }] })}>Hay cajas con otra fecha</LinkButton>
+            </div>
+          </div>
         )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -301,11 +336,11 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
 
       <Footer>
         {!nueva && (
-          <Button onClick={() => onRotura(tocada && visto ? { ...l, modo: 'manual' } : { ...inicial, ean: l.ean, lote: l.lote, caducidad: l.caducidad })} variant="dangerOutline" icon={<IconRotura size={22} />}>
+          <Button onClick={() => onRotura(tocada && visto && !incompleta && !deMas ? { ...l, modo: 'manual' } : { ...inicial, ean: l.ean, lote: l.lote, caducidad: l.caducidad, lotes: lotes.filter((x) => x.caducidad && x.cajas) })} variant="dangerOutline" icon={<IconRotura size={22} />}>
             Rotura
           </Button>
         )}
-        <Button onClick={guardar} disabled={l.contado === null || !l.nombre.trim() || etiqueta === 'leyendo' || oyendo} style={{ flex: 1 }}>
+        <Button onClick={guardar} disabled={l.contado === null || incompleta || deMas || !l.nombre.trim() || etiqueta === 'leyendo' || oyendo} style={{ flex: 1 }}>
           {!visto ? 'Comprobar' : diff === 0 ? 'Guardar línea' : 'Guardar con incidencia'}
         </Button>
       </Footer>

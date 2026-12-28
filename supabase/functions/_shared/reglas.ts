@@ -20,11 +20,18 @@ export type LineaLeida = {
   confianza: number;
 };
 
+/** One rate of the tax box of a note. */
+export type Impuesto = { tipo: number; base: number; cuota: number };
+
 export type AlbaranLeido = {
   proveedor: string;
   numero: string;
   fecha: string;
   palets: number | null;
+  /** As printed. Empty when the note has no taxes on it. */
+  impuestos: Impuesto[];
+  /** What is to be paid, taxes included. */
+  total: number | null;
   lineas: LineaLeida[];
   historial: Fallo[];
 };
@@ -40,14 +47,20 @@ export const MOTIVOS = ['Caja aplastada', 'Producto dañado', 'Cadena de frío',
 /** How much the agent asks for on a delivery. */
 export type Control = 'poco' | 'normal' | 'mucho';
 
+/** Who settles the differences of a delivery. */
+export type Revisa = 'todos' | 'encargado';
+
 /** The rules the office sets for its chain. The database applies them and keeps them in limits. */
 export type Ajustes = {
   control: Control;
+  revisa: Revisa;
   /** Breakages of up to this many boxes are approved without anybody looking at them. */
   rotura_sola: number;
   /** How many days before a lot expires the store is asked about it, and about how many a day. */
   caducidad_dias: number;
   caducidad_tareas: number;
+  /** What a lot is marked down when nobody says otherwise, in %. */
+  descuento: number;
   /** Days to send a claim. */
   reclamar_dias: number;
   /** A box has to get this much dearer, in %, to be pointed out. */
@@ -55,9 +68,11 @@ export type Ajustes = {
 };
 
 /** Same defaults and limits as the columns of `cadenas`. */
-export const AJUSTES: Ajustes = { control: 'normal', rotura_sola: 0, caducidad_dias: 2, caducidad_tareas: 5, reclamar_dias: 4, subida_pct: 2 };
-export const LIMITES: Record<Exclude<keyof Ajustes, 'control'>, [min: number, max: number]> = {
-  rotura_sola: [0, 10], caducidad_dias: [1, 7], caducidad_tareas: [0, 15], reclamar_dias: [1, 15], subida_pct: [1, 25],
+export const AJUSTES: Ajustes = {
+  control: 'normal', revisa: 'todos', rotura_sola: 0, caducidad_dias: 2, caducidad_tareas: 5, descuento: 30, reclamar_dias: 4, subida_pct: 2,
+};
+export const LIMITES: Record<Exclude<keyof Ajustes, 'control' | 'revisa'>, [min: number, max: number]> = {
+  rotura_sola: [0, 10], caducidad_dias: [1, 7], caducidad_tareas: [0, 15], descuento: [5, 80], reclamar_dias: [1, 15], subida_pct: [1, 25],
 };
 
 /** Below this the app asks the person to check what was read. */
@@ -107,6 +122,27 @@ export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[], contr
 
 export const euros = (n: number) => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 export const cantidad = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 3 });
+
+/** On a shelf people count units; in the back, boxes. */
+export type Medida = 'cajas' | 'uds';
+/** "12 uds", "1 caja". Same as `medida` in the database. */
+export const medida = (n: number, en: Medida) => `${cantidad(n)} ${en === 'uds' ? (n === 1 ? 'ud' : 'uds') : n === 1 ? 'caja' : 'cajas'}`;
+
+const redondo = (n: number) => Math.round(n * 100) / 100;
+
+/** What the lines of a note add up to against what it says itself, before taxes. Null when it cannot
+ *  be told or when it fits: a cent per line is only rounding. */
+export function descuadre(lineas: { importe: number | null }[], impuestos: Impuesto[], total: number | null): { suman: number; dice: number } | null {
+  if (!lineas.length || lineas.some((l) => l.importe === null)) return null;
+  const suman = redondo(lineas.reduce((t, l) => t + l.importe!, 0));
+  const dice = impuestos.length ? redondo(impuestos.reduce((t, i) => t + i.base, 0)) : total;
+  if (!dice) return null;
+  return Math.abs(suman - dice) <= Math.max(0.05, lineas.length * 0.01) ? null : { suman, dice };
+}
+
+/** Keeps the rates that make sense by themselves: a misread figure is worse than none. */
+export const impuestosValidos = (xs: Impuesto[]): Impuesto[] =>
+  xs.filter((i) => i.tipo >= 0 && i.tipo <= 30 && i.base > 0 && Math.abs(i.base * i.tipo / 100 - i.cuota) <= 0.05 + i.base * 0.001);
 
 export type LineaCaso = {
   nombre: string;
@@ -214,18 +250,41 @@ export function cifrasRespaldadas(respuesta: string, contexto: string): boolean 
 export type Accion =
   | { tipo: 'rotura'; producto_id: string | null; ean: string; nombre: string; cajas: number | null; motivo: string | null; observaciones: string }
   | { tipo: 'contar'; producto_id: string; nombre: string }
+  | { tipo: 'fecha'; producto_id: string; nombre: string; caducidad: string | null; lote: string; cuantas: number | null; en: Medida | null }
+  | { tipo: 'lote'; lote: string; nombre: string; cuantas: number | null; en: Medida | null; que: Que | null; descuento: number | null }
+  | { tipo: 'relevo'; texto: string }
   | { tipo: 'recepcionar' | 'buscar' | 'cantidades' | 'caducidades' | 'reclamaciones' | 'entregas' };
 
+/** What is done with a lot about to expire. */
+export const QUE = ['rebajar', 'donar', 'tirar', 'nada'] as const;
+export type Que = (typeof QUE)[number];
+
 /** As the model asks for it: nothing in it is to be trusted. */
-export type AccionPedida = { tipo?: unknown; producto?: unknown; nombre?: unknown; cajas?: unknown; motivo?: unknown; observaciones?: unknown };
+export type AccionPedida = {
+  tipo?: unknown; producto?: unknown; nombre?: unknown; cajas?: unknown; motivo?: unknown; observaciones?: unknown;
+  lote?: unknown; caducidad?: unknown; cuantas?: unknown; en?: unknown; que?: unknown; descuento?: unknown; texto?: unknown;
+};
 export type ProductoVisto = { id: string; nombre: string; ean: string };
+/** `id`: of the line or of the lot, whichever it is. */
+export type LoteVisto = { id: string; nombre: string };
 
 const MAX_ACCIONES = 3;
 
-export const ACCIONES_TIENDA = ['rotura', 'contar', 'recepcionar'];
+export const ACCIONES_TIENDA = ['rotura', 'contar', 'recepcionar', 'fecha', 'relevo'];
 export const accionesPara = (u: { enTienda: boolean; oficina: boolean }): string[] => [
-  ...(u.enTienda ? ACCIONES_TIENDA : []), 'buscar', 'cantidades', 'caducidades', 'entregas', ...(u.oficina ? ['reclamaciones'] : []),
+  ...(u.enTienda ? ACCIONES_TIENDA : []), 'lote', 'buscar', 'cantidades', 'caducidades', 'entregas', ...(u.oficina ? ['reclamaciones'] : []),
 ];
+
+const NINGUNA = /\b(ningun|nada|cero|0|no qued|se acab|agotad|vendid)/i;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** A date counts as said when its day and its month are there, the month in figures or by name. */
+function fechaDicha(iso: string | null, dicho: string): string | null {
+  if (!iso) return null;
+  const [, m, d] = iso.split('-').map(Number);
+  const si = conocidas(dicho);
+  return si.has(String(d)) && (si.has(String(m)) || dicho.toLowerCase().includes(MESES[m - 1])) ? iso : null;
+}
 
 /** Keeps what this person may do and what they really said. `dicho` is their side of the
  *  conversation: a quantity that is not there is left for them to fill in. */
@@ -234,10 +293,14 @@ export function accionesValidas(
   u: { enTienda: boolean; oficina: boolean },
   producto: (clave: string) => ProductoVisto | undefined,
   dicho: string,
+  lote: (clave: string) => LoteVisto | undefined = () => undefined,
 ): Accion[] {
   const texto = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
   const permitidas = accionesPara(u);
-  const dichas = conocidas(dicho);
+  // What is printed on a photo, or in a date, is not how many there are.
+  const dichas = conocidas(dicho.replace(/\[Manda una foto:[^\]]*\]/g, ' ').replace(/\d+([/.-])\d+\1\d+/g, ' '));
+  const dicha = (v: unknown) => (typeof v === 'number' && (v > 0 ? dichas.has(String(v)) : v === 0 && NINGUNA.test(dicho)) ? v : null);
+  const medidaDe = (v: unknown) => (v === 'cajas' || v === 'uds' ? v : null);
   const salida = new Map<string, Accion>();
   for (const a of pedidas) {
     const tipo = texto(a?.tipo);
@@ -245,6 +308,21 @@ export function accionesValidas(
     const p = producto(texto(a.producto));
     if (tipo === 'contar') {
       if (p) salida.set(`contar ${p.id}`, { tipo, producto_id: p.id, nombre: p.nombre });
+    } else if (tipo === 'fecha') {
+      if (p) salida.set(`fecha ${p.id}`, {
+        tipo, producto_id: p.id, nombre: p.nombre, caducidad: fechaDicha(fechaIso(texto(a.caducidad)), dicho), lote: texto(a.lote).slice(0, 40),
+        cuantas: dicha(a.cuantas) || null, en: medidaDe(a.en),
+      });
+    } else if (tipo === 'lote') {
+      const l = lote(texto(a.lote));
+      const que = QUE.find((q) => q === a.que) ?? null;
+      if (l) salida.set(`lote ${l.id}`, {
+        tipo, lote: l.id, nombre: l.nombre, cuantas: dicha(a.cuantas), en: medidaDe(a.en), que, descuento: que === 'rebajar' ? dicha(a.descuento) || null : null,
+      });
+    } else if (tipo === 'relevo') {
+      // Their own words, never a figure they did not give.
+      const t = texto(a.texto);
+      if (t && cifrasRespaldadas(t, dicho)) salida.set('relevo', { tipo, texto: t });
     } else if (tipo === 'rotura') {
       const nombre = p?.nombre ?? texto(a.nombre);
       salida.set(`rotura ${p?.id ?? nombre.toLowerCase()}`, {
@@ -261,6 +339,8 @@ export function accionesValidas(
   return [...salida.values()].slice(0, MAX_ACCIONES);
 }
 
+export const QUE_TEXTO: Record<Que, string> = { rebajar: 'Rebajar', donar: 'Donar', tirar: 'Tirar', nada: 'Dejar' };
+
 /** Title and detail of the button. */
 export function textoAccion(a: Accion): [string, string] {
   switch (a.tipo) {
@@ -268,6 +348,15 @@ export function textoAccion(a: Accion): [string, string] {
       return ['Registrar rotura', [a.nombre, a.cajas && `${cantidad(a.cajas)} ${a.cajas === 1 ? 'caja' : 'cajas'}`].filter(Boolean).join(' · ') || 'Repásalo y confirma'];
     case 'contar':
       return ['Contar lo que hay', a.nombre];
+    case 'fecha':
+      return ['Apuntar una caducidad', [a.nombre, a.caducidad && a.caducidad.split('-').reverse().join('/'), a.cuantas && a.en && medida(a.cuantas, a.en)].filter(Boolean).join(' · ')];
+    case 'lote':
+      return [
+        a.cuantas === 0 ? 'Ya no queda ninguna' : a.que && a.que !== 'nada' ? `${QUE_TEXTO[a.que]} lo que queda` : 'Decir cuántas quedan',
+        [a.nombre, a.cuantas && (a.en ? medida(a.cuantas, a.en) : cantidad(a.cuantas)), a.descuento && `−${a.descuento} %`].filter(Boolean).join(' · '),
+      ];
+    case 'relevo':
+      return ['Dejar una nota de relevo', a.texto];
     case 'recepcionar':
       return ['Recepcionar una entrega', 'Con una foto del albarán'];
     case 'buscar':

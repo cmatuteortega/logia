@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MOTIVOS } from '../supabase/functions/_shared/reglas';
+import { medida, MOTIVOS } from '../supabase/functions/_shared/reglas';
 import Shell, { Column, useWide } from './components/Shell';
 import { MENU_WIDTH, MenuSheet, NotifSheet, Toast } from './components/overlays';
 import Ajustes from './screens/Ajustes';
@@ -11,6 +11,7 @@ import Cola from './screens/Cola';
 import DatosAlbaran from './screens/DatosAlbaran';
 import Diferencia from './screens/Diferencia';
 import Equipo from './screens/Equipo';
+import Fecha from './screens/Fecha';
 import Landing, { type Seccion } from './screens/Landing';
 import LineaForm from './screens/LineaForm';
 import Lineas from './screens/Lineas';
@@ -19,13 +20,15 @@ import Proveedores from './screens/Proveedores';
 import Recepcion from './screens/Recepcion';
 import Recepciones, { type FilaRecepcion, type RecepcionesTab } from './screens/Recepciones';
 import Reclamacion from './screens/Reclamacion';
+import Relevo from './screens/Relevo';
 import Recuento from './screens/Recuento';
 import Revisar, { type RevKind } from './screens/Revisar';
 import Rotura from './screens/Rotura';
 import RoturaForm, { type Borrador } from './screens/RoturaForm';
 import RoturaOrigen from './screens/RoturaOrigen';
+import Semana, { sumar } from './screens/Semana';
 import SinFicha from './screens/SinFicha';
-import Tarea from './screens/Tarea';
+import Tarea, { type Respuesta } from './screens/Tarea';
 import { ErrorLectura, useFuente } from './datos/fuente';
 import { lineaVacia } from './datos/lectura';
 import {
@@ -38,12 +41,18 @@ import {
   estadoEntrega,
   estadoRotura,
   hora,
+  hoyIso,
   lineasN,
+  lotesDe,
   porRevisar,
+  puedeAprobar,
+  puedeRevisar,
   señaDe,
   sinEnviar,
+  udsCajaDe,
   type Destino,
   type Diferencia as TDiferencia,
+  type LoteVivo,
 } from './datos/logica';
 import type { Accion, Entrega, FotoRef, Linea, OrigenAlba, Turno } from './datos/tipos';
 import { useAtras } from './hooks/useAtras';
@@ -120,19 +129,35 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     if (e) ir({ s: abierta(e) ? 'lineas' : 'recepcion', id });
     else flash('Esa recepción ya no está en este móvil');
   };
-  const irDiferencia = (d: TDiferencia) => ir({ s: 'diferencia', id: d.entrega.id, linea: d.linea.id });
+  const decide = puedeRevisar(usuario, datos.ajustes);
+  const irDiferencia = (d: TDiferencia) => {
+    if (decide) return ir({ s: 'diferencia', id: d.entrega.id, linea: d.linea.id });
+    flash('Las diferencias las decide el encargado');
+    irEntrega(d.entrega.id);
+  };
 
   /** Where a barcode leads: its product, or the screen that offers to create it. */
   const irEan = (ean: string) => {
     const p = buscarProducto(datos.productos, { ean });
-    ir(p ? { s: 'producto', id: p.id } : { s: 'sinFicha', ean });
+    const fecha = ruta.s === 'buscar' && ruta.fecha;
+    ir(p ? { s: fecha ? 'fecha' : 'producto', id: p.id } : { s: 'sinFicha', ean, ...(fecha && { fecha }) });
   };
 
   const irDestino = (d: Destino) => {
     closeAll();
-    if (d.s === 'recepcion') irEntrega(d.id);
+    if (d.s === 'recepcion' || (d.s === 'diferencia' && !decide)) irEntrega(d.id);
     else ir(d);
   };
+
+  // A reminder of the phone brought the person here.
+  const { recordatorios } = fuente;
+  const tocado = recordatorios?.tocado;
+  useEffect(() => {
+    if (!tocado) return;
+    if (tocado === 'semana' && usuario.oficina) abrir({ s: 'semana', anterior: true });
+    recordatorios!.atender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tocado]);
 
   const camara = (mode: Extract<Ruta, { s: 'camera' }>['mode']) => {
     intento.current += 1;
@@ -148,10 +173,10 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
   // ---- Reception -------------------------------------------------------------
 
-  const empezar = async (foto: Blob | null) => {
+  const empezar = async (paginas: Blob[]) => {
     setAnalyzing(true);
     try {
-      sustituir({ s: 'lineas', id: await fuente.empezar(foto) });
+      sustituir({ s: 'lineas', id: await fuente.empezar(paginas) });
     } catch {
       flash('No se ha podido guardar la foto. ¿Queda espacio en el móvil?');
     }
@@ -161,7 +186,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   /** `leido`: the barcode the camera read by itself. The photo is then only evidence. */
   const shoot = async (tomada: Blob | null | Promise<Blob | null>, leido = '') => {
     if (ruta.s !== 'camera') return;
-    if (ruta.mode === 'albaran') return empezar(await tomada);
+    if (ruta.mode === 'albaran') return empezar([await tomada].flatMap((f) => f ?? []));
     const n = ++intento.current;
     if (!leido) setAnalyzing(true);
     const photo = await tomada;
@@ -303,8 +328,16 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
   // ---- Assistant -------------------------------------------------------------
 
-  const send = (texto: string) => {
-    if (!alba.enviar(texto)) return;
+  // ---- Dates -----------------------------------------------------------------
+
+  const responder = (v: LoteVivo, r: Respuesta) =>
+    fuente.hacer('responder_lote', {
+      p: { id: crypto.randomUUID(), tarea_id: v.tarea?.id ?? null, linea_id: v.linea_id, lote_id: v.lote_id, nombre: v.nombre, ...r, at: new Date().toISOString() },
+    });
+  const loteDe = (id: string) => lotesDe(datos).find((v) => v.clave === id || v.tarea?.id === id);
+
+  const send = (texto: string, foto?: Blob) => {
+    if (!alba.enviar(texto, foto)) return;
     // A quick reply does not throw away what was being written.
     if (texto === draft) setDraft('');
     closeAll();
@@ -317,8 +350,11 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       if (!d) flash('Esa diferencia ya no está en este móvil');
       else if (porRevisar(d.entrega, d.linea)) irDiferencia(d);
       else irEntrega(d.entrega.id);
+    } else if (f.tipo === 'tarea') {
+      if (loteDe(f.id)) ir({ s: 'tarea', id: f.id });
+      else flash('Eso ya está resuelto');
     } else {
-      const estan = { rotura: datos.roturas, producto: datos.productos, caso: datos.casos, tarea: datos.tareas }[f.tipo];
+      const estan = { rotura: datos.roturas, producto: datos.productos, caso: datos.casos }[f.tipo];
       if (estan.some((x) => x.id === f.id)) ir({ s: f.tipo, id: f.id });
       else flash('Eso ya no está en este móvil');
     }
@@ -350,6 +386,18 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
         const p = buscarProducto(datos.productos, { id: a.producto_id, nombre: a.nombre });
         return p ? ir({ s: 'recuento', id: p.id, alba: origen }) : flash('Ese producto todavía no está en este móvil');
       }
+      case 'fecha': {
+        const { tipo: _t, nombre, ...inicial } = a;
+        const p = buscarProducto(datos.productos, { id: a.producto_id, nombre });
+        if (!enTienda) return;
+        return p ? ir({ s: 'fecha', id: p.id, inicial, alba: origen }) : flash('Ese producto todavía no está en este móvil');
+      }
+      case 'lote': {
+        const { tipo: _t, nombre: _n, ...inicial } = a;
+        return loteDe(a.lote) ? ir({ s: 'tarea', id: a.lote, inicial, alba: origen }) : flash('Eso ya está resuelto');
+      }
+      case 'relevo':
+        return enTienda ? ir({ s: 'relevo', texto: a.texto, alba: origen }) : undefined;
       case 'recepcionar':
         return enTienda ? camara('albaran') : undefined;
       case 'buscar':
@@ -389,7 +437,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
   const SECCIONES: Partial<Record<Ruta['s'], Seccion>> = {
     lineas: 'recepcionar', form: 'recepcionar', datos: 'recepcionar',
-    revisar: 'revisar', diferencia: 'revisar', tarea: 'revisar', caso: 'revisar',
+    revisar: 'revisar', diferencia: 'revisar', tarea: 'revisar', fecha: 'revisar', caso: 'revisar',
     roturaOrigen: 'roturar', roturaForm: 'roturar', rotura: 'roturar',
   };
   const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
@@ -410,6 +458,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       usuario={usuario}
       envio={envio}
       hoy={hoy}
+      ahora={avisos.filter((a) => a.porHacer)}
+      onAhora={(a) => {
+        leer([a.id]);
+        irDestino(a.ir);
+      }}
+      cifras={usuario.oficina && datos.panel.length ? sumar(datos.panel.filter((f) => f.periodo === 'semana')) : undefined}
+      onResumen={() => abrir({ s: 'semana' })}
+      onRelevo={() => abrir({ s: 'relevo' })}
       notifCount={avisos.filter((a) => !leidos.has(a.id)).length}
       revisarCount={sinRevisar.length}
       roturaCount={datos.roturas.filter((r) => r.estado === 'pendiente').length}
@@ -517,7 +573,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       case 'camera': {
         const { mode } = ruta;
         const meta = {
-          albaran: ['Albarán', 'Una sola foto'],
+          albaran: ['Albarán', 'Una foto por página'],
           'rotura-ean': ['EAN del producto', 'Rotura en balda'],
           'rotura-albaran': ['Albarán del conductor', 'Rotura en entrega'],
         }[mode];
@@ -533,9 +589,10 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               volver();
             }}
             onShoot={(photo) => void shoot(photo)}
+            onPaginas={mode === 'albaran' ? (fotos) => void empezar(fotos) : undefined}
             onCodigo={mode === 'rotura-ean' ? (codigo, foto) => void shoot(foto, codigo) : undefined}
             onManual={() => {
-              if (mode === 'albaran') void empezar(null);
+              if (mode === 'albaran') void empezar([]);
               else {
                 prepararRotura({ origen: mode === 'rotura-ean' ? 'balda' : 'conductor', porNombrar: true });
                 sustituir({ s: 'roturaForm' });
@@ -623,28 +680,113 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onBack={volver}
             onDiferencia={irDiferencia}
             onRecepcion={irEntrega}
-            onProducto={irProducto}
-            onTarea={(id) => ir({ s: 'tarea', id })}
+            onLote={(id) => ir({ s: 'tarea', id })}
+            onNinguna={(vs) => {
+              for (const v of vs) void responder(v, { cuantas: 0, en: 'cajas', que: 'nada', descuento: null });
+              flash('Anotado: no queda ninguna');
+            }}
+            onFecha={
+              enTienda
+                ? () => {
+                    listoParaLeer();
+                    ir({ s: 'buscar', fecha: true });
+                  }
+                : undefined
+            }
             onCaso={(id) => ir({ s: 'caso', id })}
           />
         );
 
       case 'tarea': {
-        const t = datos.tareas.find((x) => x.id === ruta.id);
+        const v = loteDe(ruta.id);
+        const { alba: origen, inicial } = ruta;
         return (
-          t && (
+          v && (
             <Tarea
-              tarea={t}
+              key={v.clave}
+              lote={v}
+              descuento={datos.ajustes.descuento}
+              inicial={inicial && { cuantas: inicial.cuantas, en: inicial.en ?? undefined, que: inicial.que ?? undefined, descuento: inicial.descuento }}
               onBack={volver}
-              onSave={(cuantas, que) => {
-                void fuente.hacer('responder_tarea', { tarea: t.id, cuantas, que });
+              onProducto={v.producto_id ? () => irProducto(v.producto_id!) : undefined}
+              onSave={(r) => {
+                if (origen && r.cuantas !== null) alba.hecha(origen);
+                void responder(v, r);
                 volver();
-                flash(cuantas === null ? 'Tarea saltada' : 'Anotado');
+                flash(
+                  r.cuantas === null
+                    ? 'Lo dejamos para otro momento'
+                    : r.cuantas && r.que === 'rebajar'
+                      ? `Anotado: ponle el −${r.descuento} %. Mañana te preguntamos cuántas quedan`
+                      : 'Anotado',
+                );
               }}
             />
           )
         );
       }
+
+      case 'fecha': {
+        const p = buscarProducto(datos.productos, { id: ruta.id });
+        const { alba: origen, inicial } = ruta;
+        return (
+          p &&
+          enTienda && (
+            <Fecha
+              producto={p}
+              uds_caja={udsCajaDe(datos, p)}
+              inicial={inicial}
+              onBack={volver}
+              onSave={(f) => {
+                if (origen) alba.hecha(origen);
+                const id = crypto.randomUUID();
+                void fuente.hacer('guardar_lote', { p: { id, ...señaDe(p), ...f, ocurrido_at: new Date().toISOString() } });
+                quitar(['fecha', 'sinFicha', 'buscar']);
+                // Already past its date: what is done with it cannot wait.
+                if (f.caducidad < hoyIso()) ir({ s: 'tarea', id });
+                flash(`Apuntado · ${medida(f.cuantas, f.en)}`);
+              }}
+            />
+          )
+        );
+      }
+
+      case 'relevo': {
+        const { alba: origen, texto } = ruta;
+        return (
+          enTienda && (
+            <Relevo
+              inicial={texto}
+              onBack={volver}
+              onVisto={(ids) => {
+                for (const relevo of ids) void fuente.hacer('ver_relevo', { relevo });
+                flash('Marcada como vista');
+              }}
+              onSave={(nota) => {
+                if (origen) alba.hecha(origen);
+                void fuente.hacer('guardar_relevo', { p: { id: crypto.randomUUID(), texto: nota, ocurrido_at: new Date().toISOString() } });
+                volver();
+                flash('Nota dejada para el siguiente turno');
+              }}
+            />
+          )
+        );
+      }
+
+      case 'semana':
+        return (
+          usuario.oficina && (
+            <Semana
+              datos={datos}
+              inicial={ruta.anterior ? 'anterior' : 'semana'}
+              onBack={volver}
+              onReclamaciones={() => {
+                setRev('recl');
+                ir({ s: 'revisar' });
+              }}
+            />
+          )
+        );
 
       case 'caso': {
         const c = datos.casos.find((x) => x.id === ruta.id);
@@ -664,10 +806,11 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       }
 
       case 'buscar': {
-        const { unir } = ruta;
+        const { unir, fecha } = ruta;
         return (
           <Buscar
             key={unir ?? ''}
+            para={fecha ? 'Apuntar una caducidad' : undefined}
             datos={datos}
             unir={unir}
             leyendo={analyzing}
@@ -683,16 +826,16 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
                 quitar(['sinFicha']);
                 flash(`EAN unido a ${p.nombre}`);
               }
-              irProducto(id);
+              ir({ s: fecha ? 'fecha' : 'producto', id });
             }}
             onRecepcion={irEntrega}
-            onSinFicha={(ean) => ir({ s: 'sinFicha', ean })}
+            onSinFicha={(ean) => ir({ s: 'sinFicha', ean, ...(fecha && { fecha }) })}
           />
         );
       }
 
       case 'sinFicha': {
-        const { ean } = ruta;
+        const { ean, fecha } = ruta;
         return (
           <SinFicha
             ean={ean}
@@ -700,7 +843,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onCrear={(nombre, foto) => {
               void fuente.hacer('guardar_producto', { p: { producto_id: null, ean, nombre, formato: '', nuevo_ean: null, fotos: foto ? [foto] : [] } });
               quitar(['sinFicha']);
-              irProducto(`clave:${ean}`);
+              ir({ s: fecha ? 'fecha' : 'producto', id: `clave:${ean}` });
               flash('Ficha creada');
             }}
             onUnir={() => ir({ s: 'buscar', unir: ean })}
@@ -722,8 +865,10 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               producto={p}
               onBack={volver}
               onRecepcion={irEntrega}
-              onDiferencia={irDiferencia}
+              onDiferencia={decide ? irDiferencia : undefined}
+              onLote={(id) => ir({ s: 'tarea', id })}
               onAbrirRotura={(id) => ir({ s: 'rotura', id })}
+              onFecha={enTienda ? () => ir({ s: 'fecha', id: p.id }) : undefined}
               onRecuento={enTienda ? () => ir({ s: 'recuento', id: p.id }) : undefined}
               onRotura={
                 enTienda
@@ -747,7 +892,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               entrega={e}
               onBack={volver}
               onProducto={irProducto}
-              onDiferencia={irDiferencia}
+              onDiferencia={decide ? irDiferencia : undefined}
               onRotura={
                 e.tienda_id === usuario.tienda_id && e.estado === 'cerrada'
                   ? () => {
@@ -764,7 +909,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       case 'diferencia': {
         const entrega = entregaDe(ruta.id);
         const linea = entrega?.lineas.find((l) => l.id === ruta.linea);
-        if (!entrega || !linea || !porRevisar(entrega, linea)) return null;
+        if (!decide || !entrega || !linea || !porRevisar(entrega, linea)) return null;
         const d = { entrega, linea };
         const { producto_id } = linea;
         return (
@@ -795,12 +940,13 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
           p && (
             <Recuento
               producto={p}
+              uds_caja={udsCajaDe(datos, p)}
               onBack={volver}
-              onSave={(cajas) => {
+              onSave={(cajas, en) => {
                 if (ruta.alba) alba.hecha(ruta.alba);
-                void fuente.hacer('guardar_recuento', { p: { id: crypto.randomUUID(), ...señaDe(p), cajas, ocurrido_at: new Date().toISOString() } });
+                void fuente.hacer('guardar_recuento', { p: { id: crypto.randomUUID(), ...señaDe(p), cajas, en, ocurrido_at: new Date().toISOString() } });
                 volver();
-                flash(`Recuento guardado · ${cajasN(cajas)}`);
+                flash(`Recuento guardado · ${medida(cajas, en)}`);
               }}
             />
           )
@@ -830,7 +976,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               onProducto={irProducto}
               onRecepcion={irEntrega}
               onDecidir={
-                usuario.oficina
+                puedeAprobar(usuario, r)
                   ? (aprobar) => {
                       void fuente.hacer('decidir_rotura', { rotura: r.id, aprobar });
                       volver();

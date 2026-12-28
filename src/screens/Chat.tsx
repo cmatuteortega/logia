@@ -1,23 +1,25 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import UI from '../ds';
 import AIInputBar from '../components/AIInputBar';
 import Header from '../components/Header';
 import { TarjetaAccion, TarjetaFichas } from '../components/TarjetasAlba';
-import { IconConversaciones, IconNuevaConversacion } from '../components/icons';
+import { IconCamara, IconConversaciones, IconMenos, IconNuevaConversacion } from '../components/icons';
 import { IconButton, LinkButton, RADIUS } from '../components/ui';
+import Camera from './Camera';
 import type { Charla } from '../datos/charlas';
 import { useFuente } from '../datos/fuente';
-import { diaTexto, hora } from '../datos/logica';
+import { diaTexto, hora, resumenDe } from '../datos/logica';
 import type { Accion, Turno, Usuario } from '../datos/tipos';
 
-const saludo = (u: Usuario) =>
-  `Hola ${u.nombre.split(' ')[0]}. Pregúntame por lo registrado en ${u.tienda_id ? u.tienda : 'cualquier tienda'}${u.tienda_id ? ' o cuéntame qué ha pasado y te preparo el registro' : ''}.`;
+/** She speaks first, with what the phone already knows. */
+const saludo = (u: Usuario, resumen: string) =>
+  `Hola ${u.nombre.split(' ')[0]}. ${resumen}\n\n${u.tienda_id ? 'Cuéntame qué ha pasado, enséñame una foto o pregúntame lo que quieras.' : 'Pregúntame por lo registrado en cualquier tienda.'}`;
 
 const inicio = (u: Usuario) => [
   '¿Qué toca hoy?',
-  ...(u.tienda_id ? ['Se ha roto una caja'] : ['¿Qué reclamaciones hay por enviar?']),
+  ...(u.tienda_id ? ['Se ha roto una caja', 'Dejar una nota al siguiente turno'] : ['¿Qué reclamaciones hay por enviar?']),
   '¿Qué caduca pronto?',
-  '¿Qué productos tengo?',
+  ...(u.oficina ? ['¿Cómo va la semana?'] : ['¿Qué productos tengo?']),
 ];
 
 /** A pause this long between two messages is worth showing. */
@@ -29,7 +31,7 @@ type Props = {
   thinking: boolean;
   draft: string;
   onDraft: (v: string) => void;
-  onSend: (texto: string) => void;
+  onSend: (texto: string, foto?: Blob) => void;
   onReintentar: () => void;
   onNueva: () => void;
   onCharlas: () => void;
@@ -66,13 +68,32 @@ function Rapidas({ opciones, onElegir }: { opciones: string[]; onElegir: (t: str
   );
 }
 
+function FotoSuelta({ foto, lado }: { foto: Blob; lado: number }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    // The demo sends one without a picture.
+    if (!foto.size) return;
+    const url = URL.createObjectURL(foto);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [foto]);
+  return src ? <img src={src} alt="Foto enviada" style={{ width: lado, height: lado, objectFit: 'cover', borderRadius: 10, display: 'block' }} /> : <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}><IconCamara size={20} /> Foto</span>;
+}
+
 const Separador = ({ children }: { children: string }) => (
   <div style={{ textAlign: 'center', font: '400 13px/1.3 var(--font-sans)', color: 'var(--muted-foreground)' }}>{children}</div>
 );
 
 export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend, onReintentar, onNueva, onCharlas, onBack, onFicha, onAccion }: Props) {
-  const { demo, datos } = useFuente();
-  const turnos: Turno[] = charla?.turnos.length ? charla.turnos : [{ role: 'ai', text: saludo(usuario), sugerencias: inicio(usuario) }];
+  const { demo, datos, cola } = useFuente();
+  const [foto, setFoto] = useState<Blob | null>(null);
+  const [camara, setCamara] = useState(false);
+  const enviar = () => {
+    if (thinking) return;
+    onSend(draft, foto ?? undefined);
+    setFoto(null);
+  };
+  const turnos: Turno[] = charla?.turnos.length ? charla.turnos : [{ role: 'ai', text: saludo(usuario, resumenDe(datos, usuario, cola)), sugerencias: inicio(usuario) }];
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -142,6 +163,7 @@ export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend
                       Demostración · respuesta de ejemplo
                     </div>
                   )}
+                  {m.foto && <div style={{ marginBottom: m.text ? 8 : 0 }}><FotoSuelta foto={m.foto} lado={180} /></div>}
                   {m.text}
                 </div>
                 {!!m.fichas?.length && <TarjetaFichas fichas={m.fichas} datos={datos} onFicha={onFicha} />}
@@ -149,7 +171,7 @@ export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend
                   <TarjetaAccion key={n} accion={a} hecha={!!m.hechas?.includes(n)} onClick={() => onAccion(a, i, n)} />
                 ))}
                 {ultimo && m.fallo && !mine && <LinkButton onClick={onReintentar}>Reintentar</LinkButton>}
-                {ultimo && !!m.sugerencias?.length && <Rapidas opciones={m.sugerencias} onElegir={onSend} />}
+                {ultimo && !!m.sugerencias?.length && <Rapidas opciones={m.sugerencias} onElegir={(t) => onSend(t)} />}
               </div>
               {!!charla?.resumidos && i === charla.resumidos - 1 && <Separador>De lo anterior, Alba recuerda un resumen</Separador>}
             </Fragment>
@@ -173,6 +195,15 @@ export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend
         <div ref={end} />
       </div>
 
+      {foto && (
+        <div style={{ padding: '10px 16px 0', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0, font: '400 14px/1.3 var(--font-sans)', color: 'var(--muted-foreground)' }}>
+          <FotoSuelta foto={foto} lado={56} />
+          <span style={{ flex: 1 }}>Añade algo si quieres, o envíala así.</span>
+          <IconButton onClick={() => setFoto(null)} label="Quitar la foto">
+            <IconMenos />
+          </IconButton>
+        </div>
+      )}
       <div
         style={{
           padding: '10px 16px 16px',
@@ -182,8 +213,23 @@ export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend
           flexShrink: 0,
         }}
       >
-        <AIInputBar value={draft} onChange={onDraft} onSend={() => onSend(draft)} placeholder="Pregunta o cuéntame qué pasa" />
+        <IconButton onClick={() => setCamara(true)} label="Enseñar una foto" style={{ width: 56, height: 56, border: '1px solid var(--border)', background: 'var(--card)' }}>
+          <IconCamara />
+        </IconButton>
+        <AIInputBar value={draft} onChange={onDraft} onSend={enviar} conFoto={!!foto} placeholder="Pregunta o cuéntame qué pasa" />
       </div>
+      {camara && (
+        <Camera
+          mode="alba"
+          title="Enseñar a Alba"
+          subtitle="Una etiqueta, un producto…"
+          onBack={() => setCamara(false)}
+          onShoot={(b) => {
+            setCamara(false);
+            setFoto(b ?? new Blob());
+          }}
+        />
+      )}
     </div>
   );
 }

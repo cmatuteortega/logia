@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, AJUSTES, cifrasRespaldadas, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, LIMITES, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, AJUSTES, cifrasRespaldadas, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, impuestosValidos, LIMITES, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -87,4 +87,30 @@ test('la reclamación lleva las cifras del código y no las de la IA', () => {
   assert.match(cuerpo, /sin contar las líneas sin precio: 48,00\s€/);
   assert.ok(entradaValida('La entrega de esta mañana llegó con faltas en varios productos.'));
   assert.ok(!entradaValida('Nos debéis 900 euros por la entrega de esta mañana.'));
+});
+
+test('el albarán que no suma lo que dice se señala, y un IVA mal leído se descarta', () => {
+  const ls = [{ importe: 60 }, { importe: 40 }];
+  assert.equal(descuadre(ls, [{ tipo: 4, base: 70, cuota: 2.8 }, { tipo: 10, base: 30.01, cuota: 3 }], 120), null, 'rounding is fine');
+  assert.deepEqual(descuadre(ls, [{ tipo: 10, base: 150, cuota: 15 }], 165), { suman: 100, dice: 150 });
+  assert.deepEqual(descuadre(ls, [], 180), { suman: 100, dice: 180 });
+  assert.equal(descuadre([...ls, { importe: null }], [], 180), null, 'cannot be told');
+  assert.deepEqual(impuestosValidos([{ tipo: 10, base: 100, cuota: 10 }, { tipo: 10, base: 100, cuota: 21 }]), [{ tipo: 10, base: 100, cuota: 10 }]);
+});
+
+const EN_TIENDA = { enTienda: true, oficina: false };
+test('Alba solo rellena de un lote o una fecha lo que la persona ha dicho', () => {
+  const p = (k) => (k === 'p1' ? { id: 'x', nombre: 'Leche', ean: '' } : undefined);
+  const l = (k) => (k === 't1' ? { id: 'y', nombre: 'Leche' } : undefined);
+  const una = (a, dicho, u = EN_TIENDA) => accionesValidas([a], u, p, dicho, l)[0];
+  const lote = { tipo: 'lote', lote: 't1', cuantas: 0, en: 'uds', que: 'rebajar', descuento: 50 };
+  assert.deepEqual([una(lote, 'mira la leche').cuantas, una(lote, 'mira la leche').descuento], [null, null]);
+  assert.equal(una(lote, 'ya no queda ninguna').cuantas, 0);
+  assert.equal(una({ ...lote, cuantas: 8 }, 'quedan ocho, al 50').descuento, 50);
+  assert.equal(una({ ...lote, lote: 't2' }, ''), undefined);
+  assert.equal(una({ ...lote, cuantas: 12 }, 'mira\n[Manda una foto: lote 12]').cuantas, null, 'printed is not counted');
+  const fecha = { tipo: 'fecha', producto: 'p1', caducidad: '2027-01-05' };
+  assert.equal(una(fecha, 'caduca el 5 de enero').caducidad, '2027-01-05');
+  assert.equal(una(fecha, 'caduca el 5 de marzo').caducidad, null);
+  assert.equal(una(fecha, 'caduca el 5 de enero', { enTienda: false, oficina: true }), undefined, 'the office has no shelves');
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Header from '../components/Header';
-import { IconCuenta, IconEtiqueta } from '../components/icons';
-import { Aviso, Body, Button, Campo, Desplegable, Footer, LinkButton, ListRow, Marca, RADIUS, SectionTitle, Vacio } from '../components/ui';
+import { IconCuenta, IconEquipo, IconEtiqueta } from '../components/icons';
+import { Aviso, Body, Button, Campo, Desplegable, Footer, LinkButton, ListRow, Marca, RADIUS, SectionTitle, Segmented, Vacio } from '../components/ui';
 import { useFuente } from '../datos/fuente';
 import { diaTexto, esHoy } from '../datos/logica';
 import { crearCodigo, dibujarQr } from '../datos/tarjeta';
@@ -34,6 +34,10 @@ export default function Equipo({ onBack, onHecho }: { onBack: () => void; onHech
         tienda={tienda(vista.persona.tienda_id)}
         onBack={lista}
         onTarjeta={(t) => setVista({ s: 'tarjeta', ...t })}
+        onRol={(e) => {
+          lista();
+          onHecho(`${vista.persona.nombre} ${e ? 'lleva ahora la tienda' : 'ya no lleva la tienda'}`);
+        }}
         onBaja={() => {
           lista();
           onHecho(`${vista.persona.nombre} ya no puede entrar`);
@@ -57,7 +61,7 @@ export default function Equipo({ onBack, onHecho }: { onBack: () => void; onHech
                 <ListRow
                   key={p.id}
                   title={p.nombre}
-                  sub={`${tienda(p.tienda_id)} · ${tarjetaDe(p)}`}
+                  sub={`${p.encargado ? 'Encargado · ' : ''}${tienda(p.tienda_id)} · ${tarjetaDe(p)}`}
                   onClick={() => setVista({ s: 'persona', persona: p })}
                   last={i === deTienda.length - 1}
                 />
@@ -83,6 +87,11 @@ export default function Equipo({ onBack, onHecho }: { onBack: () => void; onHech
   );
 }
 
+const PUESTO = {
+  tienda: 'Podrá recibir, contar, apuntar caducidades y registrar roturas en su tienda. No ve importes ni reclamaciones.',
+  encargado: 'Además, decide las diferencias de su tienda y aprueba las roturas que registren los demás. No ve reclamaciones ni las otras tiendas.',
+};
+
 type DatosTarjeta = { nombre: string; tienda: string; codigo: string };
 
 function Alta({ onBack, onTarjeta }: { onBack: () => void; onTarjeta: (t: DatosTarjeta) => void }) {
@@ -90,6 +99,7 @@ function Alta({ onBack, onTarjeta }: { onBack: () => void; onTarjeta: (t: DatosT
   const tiendas = Object.entries(datos.tiendas).sort((a, b) => a[1].localeCompare(b[1]));
   const [nombre, setNombre] = useState('');
   const [tienda, setTienda] = useState<string | null>(tiendas.length === 1 ? tiendas[0][0] : null);
+  const [puesto, setPuesto] = useState<keyof typeof PUESTO>('tienda');
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState(false);
   // The same person and the same badge if it has to be tried again.
@@ -100,7 +110,7 @@ function Alta({ onBack, onTarjeta }: { onBack: () => void; onTarjeta: (t: DatosT
     setEnviando(true);
     setFallo(false);
     try {
-      await darAlta({ ...nueva.current, nombre: limpio, tienda_id: tienda! });
+      await darAlta({ ...nueva.current, nombre: limpio, tienda_id: tienda!, encargado: puesto === 'encargado' });
       return onTarjeta({ nombre: limpio, tienda: datos.tiendas[tienda!], codigo: nueva.current.codigo });
     } catch {
       setFallo(true);
@@ -117,7 +127,11 @@ function Alta({ onBack, onTarjeta }: { onBack: () => void; onTarjeta: (t: DatosT
           <SectionTitle>Tienda</SectionTitle>
           <Desplegable label="Tienda" value={tienda} onChange={setTienda} options={tiendas.map(([value, label]) => ({ value, label }))} />
         </div>
-        <Vacio>Podrá recibir, contar y registrar roturas en su tienda. No ve importes ni reclamaciones.</Vacio>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <SectionTitle>Puesto</SectionTitle>
+          <Segmented label="Puesto" value={puesto} onChange={setPuesto} options={[{ value: 'tienda', label: 'Empleado' }, { value: 'encargado', label: 'Encargado' }]} />
+        </div>
+        <Vacio>{PUESTO[puesto]}</Vacio>
         {fallo && FALLO}
       </Body>
       <Footer>
@@ -129,9 +143,9 @@ function Alta({ onBack, onTarjeta }: { onBack: () => void; onTarjeta: (t: DatosT
   );
 }
 
-function Ficha({ persona, tienda, onBack, onTarjeta, onBaja }: { persona: Persona; tienda: string; onBack: () => void; onTarjeta: (t: DatosTarjeta) => void; onBaja: () => void }) {
-  const { nuevaTarjeta, darBaja } = useFuente();
-  const [seguro, setSeguro] = useState<'tarjeta' | 'baja' | null>(null);
+function Ficha({ persona, tienda, onBack, onTarjeta, onRol, onBaja }: { persona: Persona; tienda: string; onBack: () => void; onTarjeta: (t: DatosTarjeta) => void; onRol: (encargado: boolean) => void; onBaja: () => void }) {
+  const { nuevaTarjeta, cambiarRol, darBaja } = useFuente();
+  const [seguro, setSeguro] = useState<'tarjeta' | 'rol' | 'baja' | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState(false);
   const codigo = useRef(crearCodigo());
@@ -160,6 +174,12 @@ function Ficha({ persona, tienda, onBack, onTarjeta, onBaja }: { persona: Person
             onClick={() => setSeguro('tarjeta')}
           />
           <ListRow
+            lead={<Marca><IconEquipo /></Marca>}
+            title={persona.encargado ? 'Ya no lleva la tienda' : 'Hacer encargado'}
+            sub={persona.encargado ? 'Vuelve a ser un empleado más' : 'Decide diferencias y roturas de su tienda'}
+            onClick={() => setSeguro('rol')}
+          />
+          <ListRow
             lead={<Marca color="var(--destructive)"><IconCuenta /></Marca>}
             title="Dar de baja"
             sub="Ya no trabaja aquí"
@@ -168,6 +188,7 @@ function Ficha({ persona, tienda, onBack, onTarjeta, onBaja }: { persona: Person
           />
         </div>
         {seguro === 'tarjeta' && <Aviso titulo="La tarjeta que tiene deja de abrir la app">Si ya ha entrado en su móvil, puede seguir trabajando en él.</Aviso>}
+        {seguro === 'rol' && <Aviso titulo="Su tarjeta sigue siendo la misma">{PUESTO[persona.encargado ? 'tienda' : 'encargado']} Lo verá la próxima vez que abra la app con conexión.</Aviso>}
         {seguro === 'baja' && (
           <Aviso tono="alerta" titulo={`${persona.nombre} no podrá volver a entrar`}>
             Lo que haya hecho se queda en el historial con su nombre. Lo que tenga sin enviar en su móvil se pierde: que lo envíe antes.
@@ -187,6 +208,10 @@ function Ficha({ persona, tienda, onBack, onTarjeta, onBaja }: { persona: Person
               style={{ flex: 1 }}
             >
               {enviando ? 'Creando…' : 'Crear tarjeta'}
+            </Button>
+          ) : seguro === 'rol' ? (
+            <Button disabled={enviando} onClick={() => void hacer(() => cambiarRol(persona.id, !persona.encargado), () => onRol(!persona.encargado))} style={{ flex: 1 }}>
+              {enviando ? 'Cambiando…' : 'Cambiar'}
             </Button>
           ) : (
             <Button disabled={enviando} variant="danger" onClick={() => void hacer(() => darBaja(persona.id), onBaja)} style={{ flex: 1 }}>

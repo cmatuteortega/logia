@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { useFuente } from '../datos/fuente';
+import { MAX_PAGINAS } from '../datos/lectura';
 import { useAtras } from '../hooks/useAtras';
 import { reducir, useCamera } from '../hooks/useCamera';
 import { useEscaner } from '../hooks/useEscaner';
 import { IconBack, IconFoto, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
 
-export type CamMode = 'albaran' | 'etiqueta' | 'incidencia' | 'rotura-ean' | 'rotura-albaran' | 'ficha';
+export type CamMode = 'albaran' | 'etiqueta' | 'incidencia' | 'rotura-ean' | 'rotura-albaran' | 'ficha' | 'alba';
 
 const GUIDES: Record<CamMode, string> = {
   albaran: 'Encaja el albarán completo dentro del marco',
@@ -15,6 +16,7 @@ const GUIDES: Record<CamMode, string> = {
   'rotura-ean': 'Centra el código de barras: se lee solo',
   'rotura-albaran': 'Encaja el albarán del conductor en el marco',
   ficha: 'Etiqueta del producto: nombre y EAN legibles',
+  alba: 'Lo que quieras enseñarle a Alba',
 };
 
 const FRAME: Record<CamMode, { top: string; bottom: string }> = {
@@ -24,6 +26,7 @@ const FRAME: Record<CamMode, { top: string; bottom: string }> = {
   'rotura-ean': { top: '32%', bottom: '36%' },
   'rotura-albaran': { top: '14%', bottom: '20%' },
   ficha: { top: '26%', bottom: '30%' },
+  alba: { top: '14%', bottom: '20%' },
 };
 
 const ANALYZING: Partial<Record<CamMode, [string, string]>> = {
@@ -40,6 +43,8 @@ type Props = {
   onBack: () => void;
   /** Null only in the demo, which works without a camera. */
   onShoot: (photo: Blob | null) => void;
+  /** Lets a note of several pages be taken in one go. */
+  onPaginas?: (fotos: Blob[]) => void;
   /** The barcode in the preview, read without pressing anything. Only once. */
   onCodigo?: (codigo: string, foto: Promise<Blob | null>) => void;
   /** Goes on without a photo. */
@@ -58,7 +63,7 @@ const corner = (v: 'top' | 'bottom', h: 'left' | 'right', frame: { top: string; 
 });
 
 /** Covers whatever screen opens it, so what was being filled in is still there afterwards. */
-export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onCodigo, onManual }: Props) {
+export default function Camera({ mode, title, subtitle, analyzing = false, onBack, onShoot, onPaginas, onCodigo, onManual }: Props) {
   const { demo } = useFuente();
   useAtras(onBack);
   const cam = useCamera(!analyzing);
@@ -74,9 +79,18 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
     navigator.vibrate?.(60);
     onCodigo?.(codigo, cam.capture().catch(() => null));
   }, marco);
+  // One page is the usual: it goes ahead on its own unless the person says there are more.
+  const [paginas, setPaginas] = useState<Blob[] | null>(null);
+  const tomada = (foto: Blob | null) => {
+    if (!paginas) return onShoot(foto);
+    navigator.vibrate?.(30);
+    setPaginas([...paginas, foto ?? new Blob()]);
+  };
+  const llena = (paginas?.length ?? 0) >= MAX_PAGINAS;
   const shoot = async () => {
+    if (llena) return;
     const foto = await cam.capture();
-    if (foto || demo) onShoot(foto);
+    if (foto || demo) tomada(foto);
   };
 
   return (
@@ -212,10 +226,22 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
                   textAlign: 'center',
                 }}
               >
-                {mala ? 'Esa imagen no se puede abrir. Prueba con otra.' : GUIDES[mode]}
+                {mala ? 'Esa imagen no se puede abrir. Prueba con otra.' : llena ? 'No caben más páginas: léelas ya' : paginas ? `Página ${paginas.length + 1}` : GUIDES[mode]}
               </div>
             </div>
           </div>
+
+          {onPaginas && (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 22px 0', flexShrink: 0 }}>
+              <Button
+                variant="onDark"
+                onClick={() => (paginas?.length ? onPaginas(paginas) : setPaginas(paginas ? null : []))}
+                style={{ height: 44, padding: '0 16px', fontSize: 14, ...(paginas?.length && { background: 'var(--primary)', color: 'var(--primary-foreground)' }) }}
+              >
+                {!paginas ? 'Tiene varias páginas' : paginas.length ? `Leer ${paginas.length === 1 ? 'la página' : `las ${paginas.length} páginas`}` : 'Es una sola página'}
+              </Button>
+            </div>
+          )}
 
           <div
             style={{
@@ -239,7 +265,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = '';
-                  if (f) reducir(f).then(onShoot, () => setMala(true));
+                  if (f && !llena) reducir(f).then(tomada, () => setMala(true));
                 }}
               />
             </div>

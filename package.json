@@ -10,13 +10,14 @@
     "build:landing": "tsc -b && vite build --config landing/vite.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test:rules": "node --test tests/reglas.test.mjs tests/charlas.test.mjs tests/leads.test.mjs",
+    "test:rules": "node --test tests/reglas.test.mjs tests/charlas.test.mjs tests/leads.test.mjs tests/logica.test.mjs",
     "test:local": "bash tests/correr.sh"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/local-notifications": "^9.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "@zxing/library": "^0.23.0",
     "lucide-react": "^1.96.0",

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { LIMITES, type Ajustes as TAjustes, type Control } from '../../supabase/functions/_shared/reglas';
+import { LIMITES, type Ajustes as TAjustes, type Control, type Revisa } from '../../supabase/functions/_shared/reglas';
 import Header from '../components/Header';
 import { IconConductor, IconEquipo } from '../components/icons';
 import { StepperRow } from '../components/Stepper';
@@ -10,6 +10,11 @@ const CONTROL: Record<Control, [string, string]> = {
   poco: ['Poco', 'Una o dos comprobaciones por entrega. Para proveedores de confianza y días de mucho lío.'],
   normal: ['Normal', 'Hasta cuatro por entrega: lo que falló la última vez, algo de lo más caro y las fechas de lo fresco.'],
   mucho: ['Mucho', 'Hasta ocho por entrega, con al menos tres líneas contadas. Tarda más y se escapa menos.'],
+};
+
+const REVISA: Record<Revisa, [string, string]> = {
+  todos: ['Cualquiera', 'Quien esté en la tienda decide si una diferencia se reclama, se acepta o se corrige.'],
+  encargado: ['Encargado', 'Los demás la ven, pero la deciden el encargado de la tienda o la oficina. Pon encargado en cada tienda, en Equipo y tarjetas.'],
 };
 
 const Grupo = ({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) => (
@@ -32,14 +37,14 @@ export default function Ajustes({ onBack, onEquipo, onProveedores, onHecho }: Pr
   const a: TAjustes = { ...datos.ajustes, ...cambios };
   const tocado = (Object.keys(cambios) as (keyof TAjustes)[]).some((k) => cambios[k] !== datos.ajustes[k]);
 
-  const paso = (k: keyof typeof LIMITES, label: string, hint: string) => {
+  const paso = (k: keyof typeof LIMITES, label: string, hint: string, de = 1) => {
     const [min, max] = LIMITES[k];
     return (
       <StepperRow
         label={label}
         hint={hint}
         value={a[k]}
-        onChange={(n) => setCambios((c) => ({ ...c, [k]: Math.min(max, Math.max(min, n ?? min)) }))}
+        onChange={(n) => setCambios((c) => ({ ...c, [k]: Math.min(max, Math.max(min, a[k] + Math.sign((n ?? min) - a[k]) * de)) }))}
         escribir={false}
       />
     );
@@ -78,13 +83,23 @@ export default function Ajustes({ onBack, onEquipo, onProveedores, onHecho }: Pr
           />
         </Grupo>
 
+        <Grupo titulo="Quién decide las diferencias" nota={REVISA[a.revisa][1]}>
+          <Segmented
+            label="Quién decide las diferencias"
+            value={a.revisa}
+            onChange={(revisa) => setCambios((c) => ({ ...c, revisa }))}
+            options={(Object.keys(REVISA) as Revisa[]).map((value) => ({ value, label: REVISA[value][0] }))}
+          />
+        </Grupo>
+
         <Grupo titulo="Roturas" nota="Las aprobadas así quedan en el historial. Las que ya están esperando siguen esperando.">
           {paso('rotura_sola', 'Aprobar solas', a.rotura_sola ? `hasta ${a.rotura_sola === 1 ? '1 caja' : `${a.rotura_sola} cajas`}` : 'ninguna: las miras todas')}
         </Grupo>
 
-        <Grupo titulo="Caducidades" nota="Cada tienda recibe estas preguntas en sus notificaciones, primero lo que antes caduca.">
+        <Grupo titulo="Caducidades" nota="Cada tienda ve estas preguntas al abrir la app, repartidas entre lo ya caducado y lo que está a punto. El descuento es el que sale puesto; se puede cambiar cada vez.">
           {paso('caducidad_dias', 'Preguntar antes', a.caducidad_dias === 1 ? 'el día de antes' : `${a.caducidad_dias} días antes de caducar`)}
           {paso('caducidad_tareas', 'Productos al día', a.caducidad_tareas ? 'como mucho, por tienda' : 'no se pregunta por ninguno')}
+          {paso('descuento', 'Rebajar', `un ${a.descuento} % si no se dice otra cosa`, 5)}
         </Grupo>
 
         <Grupo titulo="Proveedores y precios" nota="El plazo cuenta para las reclamaciones nuevas. Para lo que llega envasado, el Código de Comercio da cuatro días.">

@@ -3,9 +3,11 @@
 //
 // cliente.json: { "cadena": "…", "tiendas": ["Centro", "Norte"], "personas": [
 //   { "nombre": "Marta", "email": "…", "tienda": "Centro" },
+//   { "nombre": "Javi", "email": "…", "tienda": "Centro", "encargado": true },
 //   { "nombre": "Lucía", "email": "…", "tienda": "Centro", "responsable": true },
 //   { "nombre": "Ana", "email": "…" }] }
-// Without `tienda` the person works in the office. A `responsable` receives in a store and
+// Without `tienda` the person works in the office. An `encargado` runs one store: also decides on its
+// differences and breakages. A `responsable` receives in a store and
 // also approves breakages and claims. Passwords are generated and printed once.
 //
 // Store staff also get a badge: `tarjetas.html`, one QR per person, ready to print. Whoever
@@ -32,12 +34,12 @@ export async function alta(db, { cadena, tiendas, personas }) {
   for (const p of personas) {
     const password = p.password ?? randomBytes(9).toString('base64url');
     const { user } = ok(await db.auth.admin.createUser({ email: p.email, password, email_confirm: true }));
-    const rol = p.tienda && !p.responsable ? 'tienda' : 'oficina';
+    const rol = !p.tienda || p.responsable ? 'oficina' : p.encargado ? 'encargado' : 'tienda';
     ok(await db.from('perfiles').insert({
       id: user.id, cadena_id: c.id, nombre: p.nombre, rol, tienda_id: ts.find((t) => t.nombre === p.tienda)?.id ?? null,
     }));
     const acceso = { id: user.id, nombre: p.nombre, tienda: p.tienda ?? 'Oficina', email: p.email, password };
-    if (rol === 'tienda') {
+    if (rol !== 'oficina') {
       acceso.tarjeta = randomBytes(32).toString('base64url');
       ok(await db.from('tarjetas').insert({ huella: createHash('sha256').update(acceso.tarjeta).digest('hex'), perfil_id: user.id }));
     }

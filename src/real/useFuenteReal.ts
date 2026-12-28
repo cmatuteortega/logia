@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
+import { conPaginas } from '../datos/lectura';
 import { derivar } from '../datos/logica';
 import { huellaDe } from '../datos/tarjeta';
-import type { Base, Persona, Usuario } from '../datos/tipos';
+import type { Base, FotoRef, Persona, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, esperaA, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
 import { refrescar, VACIA } from './copia';
 import { db, leer, preguntarAlba, resumirAlba } from './supabase';
+import { useRecordatorios } from './recordatorios';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
 
 type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; bloqueados: number; rechazados: Rechazado[] };
@@ -19,6 +21,10 @@ const titulo = ({ rpc, args: a }: OperacionLocal) =>
     guardar_producto: () => `Ficha de ${a.p.nombre}`,
     revisar_linea: () => 'Revisión de una diferencia',
     responder_tarea: () => 'Tarea de caducidad',
+    responder_lote: () => `Cuántas quedan de ${a.p.nombre}`,
+    guardar_lote: () => `Caducidad de ${a.p.nombre}`,
+    guardar_relevo: () => 'Nota de relevo',
+    ver_relevo: () => 'Nota de relevo leída',
     decidir_rotura: () => 'Decisión sobre una rotura',
   })[rpc]();
 
@@ -33,7 +39,7 @@ async function leerMovil(u: string): Promise<Movil> {
   ];
   return {
     // A copy from an older version lacks what came later.
-    base: { ...VACIA, ...copia?.base },
+    base: { ...VACIA, ...copia?.base, ajustes: { ...VACIA.ajustes, ...copia?.base.ajustes } },
     entregas,
     // What the server refused did not happen, so it is not shown as done.
     ops: operaciones.filter((o) => !o.error).sort((a, b) => a.creada_at.localeCompare(b.creada_at)),
@@ -75,7 +81,7 @@ export function useFuenteReal(usuario: Usuario): Fuente {
 
   const datos = useMemo(() => derivar(movil.base, movil.entregas, movil.ops, usuario), [movil, usuario]);
 
-  const acciones = useMemo((): Omit<Fuente, 'datos' | 'cola'> => {
+  const acciones = useMemo((): Omit<Fuente, 'datos' | 'cola' | 'recordatorios'> => {
     const guardarFoto: Fuente['guardarFoto'] = async (blob, tipo, linea_id) => {
       const id = crypto.randomUUID();
       const ruta = `${usuario.cadena_id}/${usuario.tienda_id}/${id}.jpg`;
@@ -102,8 +108,9 @@ export function useFuenteReal(usuario: Usuario): Fuente {
       demo: false,
       usuario,
 
-      async empezar(foto) {
-        const ref = foto && (await guardarFoto(foto, 'albaran'));
+      async empezar(paginas) {
+        const fotos = [];
+        for (const p of paginas) fotos.push({ ...(await guardarFoto(p, 'albaran')), lectura: 'pendiente' as const });
         const e: EntregaLocal = {
           id: crypto.randomUUID(),
           usuario: usuario.id,
@@ -114,11 +121,13 @@ export function useFuenteReal(usuario: Usuario): Fuente {
           fecha: '',
           palets: null,
           marcada: false,
-          estado: foto ? 'por_leer' : 'en_curso',
+          impuestos: [],
+          total: null,
+          estado: fotos.length ? 'por_leer' : 'en_curso',
           iniciada_at: new Date().toISOString(),
           cerrada_at: null,
           lineas: [],
-          fotos: ref ? [ref] : [],
+          fotos,
           rev: 1,
           revSubida: 0,
           aqui: true,
@@ -129,9 +138,10 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         void sincronizar();
         return e.id;
       },
-      async repetirFoto(id, foto) {
-        const ref = await guardarFoto(foto, 'albaran');
-        await editar(id, (e) => ({ ilegible: false, fotos: [ref, ...e.fotos] }));
+      async leerPaginas(id, paginas, sumar) {
+        const fotos: FotoRef[] = [];
+        for (const p of paginas) fotos.push(await guardarFoto(p, 'albaran'));
+        await editar(id, (e) => conPaginas(e, fotos, sumar));
         void sincronizar();
       },
       async editar(id, fn) {
@@ -185,6 +195,7 @@ export function useFuenteReal(usuario: Usuario): Fuente {
       },
       darAlta: async ({ codigo, ...p }) => equipo({ accion: 'alta', ...p, huella: await huellaDe(codigo) }),
       nuevaTarjeta: async (persona, codigo) => llamar('nueva_tarjeta', { persona, resumen: await huellaDe(codigo) }),
+      cambiarRol: (persona, encargado) => llamar('cambiar_rol', { persona, a: encargado ? 'encargado' : 'tienda' }),
       darBaja: (id) => equipo({ accion: 'baja', id }),
       async enlaces(fotos, dias) {
         const { data } = await db.storage.from('fotos').createSignedUrls(fotos.map((f) => f.ruta), dias * 86_400);
@@ -204,6 +215,8 @@ export function useFuenteReal(usuario: Usuario): Fuente {
     };
   }, [usuario]);
 
+  const recordatorios = useRecordatorios(datos, usuario);
+
   const { pendientes, bloqueados, rechazados } = movil;
-  return { ...acciones, datos, cola: { pendientes, bloqueados, errores: rechazados.length, online, atascada, rechazados } };
+  return { ...acciones, recordatorios, datos, cola: { pendientes, bloqueados, errores: rechazados.length, online, atascada, rechazados } };
 }

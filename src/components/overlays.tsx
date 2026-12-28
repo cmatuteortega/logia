@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import UI from '../ds';
 import { IconCheck, IconChevronRight, IconLogout } from './icons';
-import { Aviso as Recuadro, Button, LinkButton, ListRow, RADIUS, TONO, Vacio } from './ui';
+import { Aviso as Recuadro, Button, Desplegable, LinkButton, ListRow, RADIUS, SectionTitle, TONO, Vacio } from './ui';
+import { useFuente } from '../datos/fuente';
 import { useAtras } from '../hooks/useAtras';
 import { cosasN, type Aviso } from '../datos/logica';
 import type { Usuario } from '../datos/tipos';
@@ -29,6 +30,29 @@ const MENU_ROW = {
   color: 'var(--foreground)',
   cursor: 'pointer',
 };
+
+const HORAS = [6, 7, 8, 9, 10, 12, 14, 16];
+
+/** What the phone says by itself when nobody has the app open. */
+function Recordatorios() {
+  const { recordatorios: r } = useFuente();
+  const [negado, setNegado] = useState(false);
+  if (!r) return null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+      <SectionTitle>Avisarme con la app cerrada</SectionTitle>
+      <Desplegable
+        label="Avisarme con la app cerrada"
+        value={r.hora === null ? 'no' : String(r.hora)}
+        onChange={(v) => void r.poner(v === 'no' ? null : Number(v)).then((ok) => setNegado(!ok))}
+        options={[{ value: 'no', label: 'No avisarme' }, ...HORAS.map((h) => ({ value: String(h), label: `A las ${h}:00` }))]}
+      />
+      <div style={{ font: '400 13px/1.4 var(--font-sans)', color: negado ? 'var(--destructive)' : 'var(--muted-foreground)' }}>
+        {negado ? 'Android no lo permite: actívalo en los ajustes del móvil, en Notificaciones.' : 'Lo que caduca o hay que retirar ese día, con lo que este móvil sabía la última vez que abriste la app.'}
+      </div>
+    </div>
+  );
+}
 
 export function NotifSheet({
   avisos,
@@ -89,6 +113,7 @@ export function NotifSheet({
           />
         ))}
         {!avisos.length && <Vacio>No hay nada pendiente.</Vacio>}
+        <Recordatorios />
         <Button onClick={onClose} variant="secondary" style={{ marginTop: 10, flexShrink: 0 }}>
           Cerrar
         </Button>

@@ -35,9 +35,10 @@ export type Fuente = {
   datos: Datos;
   cola: EstadoCola;
 
-  /** Starts a delivery. Without a photo, to write the lines by hand. */
-  empezar(foto: Blob | null): Promise<string>;
-  repetirFoto(id: string, foto: Blob): Promise<void>;
+  /** Starts a delivery with the pages of its note. Without any, to write the lines by hand. */
+  empezar(paginas: Blob[]): Promise<string>;
+  /** `sumar`: more pages of the same note. Otherwise, again the ones that could not be read. */
+  leerPaginas(id: string, paginas: Blob[], sumar: boolean): Promise<void>;
   /** Only for a delivery still open on this phone. */
   editar(id: string, fn: (e: Entrega) => Partial<Entrega>): Promise<void>;
 
@@ -66,17 +67,28 @@ export type Fuente = {
   verEquipo(): Promise<Persona[]>;
   /** `codigo`: what the badge says. It is not kept anywhere: see `crearCodigo`. Both can be
    *  repeated with the same values when the answer gets lost. */
-  darAlta(p: { id: string; nombre: string; tienda_id: string; codigo: string }): Promise<void>;
+  darAlta(p: { id: string; nombre: string; tienda_id: string; encargado: boolean; codigo: string }): Promise<void>;
+  cambiarRol(persona: string, encargado: boolean): Promise<void>;
   nuevaTarjeta(persona: string, codigo: string): Promise<void>;
   darBaja(persona: string): Promise<void>;
 
   enlaces(fotos: FotoRef[], dias: number): Promise<string[]>;
   /** `resumen`: what is left of the turns that no longer fit in `antes`. */
-  preguntar(pregunta: string, antes: Turno[], resumen: string): Promise<Turno>;
+  preguntar(pregunta: string, antes: Turno[], resumen: string, foto?: Blob): Promise<Turno>;
   /** Adds these turns to the summary. Empty when there is nothing to sum up with. */
   resumir(turnos: Turno[], resumen: string): Promise<string>;
   /** Conversations with Alba. They never leave the phone. */
   charlas: { todas(): Promise<Charla[]>; guardar(c: Charla): Promise<void>; borrar(id: string): Promise<void> };
+  /** What the phone itself says while the app is closed. Null where it cannot. */
+  recordatorios: {
+    /** Null when they are off. */
+    hora: number | null;
+    /** False when the phone does not allow them. */
+    poner(hora: number | null): Promise<boolean>;
+    /** Where the one the person has just tapped leads, until it is attended to. */
+    tocado: 'inicio' | 'semana' | null;
+    atender(): void;
+  } | null;
   reintentar(): Promise<void>;
   olvidar(id: string): Promise<void>;
 };

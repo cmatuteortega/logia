@@ -367,6 +367,107 @@ test('la oficina da de alta, cambia la tarjeta y da de baja', async () => {
   assert.deepEqual(h.map((x) => x.tipo), ['persona_alta', 'tarjeta_nueva', 'persona_baja']);
 });
 
+const lote = (x) => ({ id: randomUUID(), at: new Date().toISOString(), ...x });
+const preguntas = async (c, col = 'producto, motivo, linea_id, lote_id, id') => (await c.from('tareas').select(col).eq('estado', 'pendiente').order('producto')).data;
+
+test('lo caducado se sigue preguntando hasta que alguien dice qué ha sido de ello', async () => {
+  const c = await cliente('caducado');
+  const lineas = [
+    linea({ nombre: 'Ayer', caducidad: dia(-1) }), linea({ nombre: 'Hoy', caducidad: dia(0), lote: '' }), linea({ nombre: 'Sin contar', caducidad: dia(1), contado: null, modo: null }),
+    linea({ nombre: 'Viejo', caducidad: dia(-9) }),
+  ];
+  await guardar(c.marta, entrega({ lineas }));
+  await admin.rpc('preparar_dia');
+  const ts = await preguntas(c.marta);
+  assert.deepEqual(ts.map((t) => [t.producto, t.motivo]), [['Ayer', 'Caducó ayer · lote L1'], ['Hoy', 'Caduca hoy'], ['Sin contar', 'Caduca mañana · lote L1']]);
+  const de = (n) => ts.find((t) => t.producto === n);
+  const { error } = await c.marta.rpc('responder_lote', { p: lote({ tarea_id: de('Ayer').id, cuantas: 2, que: 'rebajar', descuento: 30 }) });
+  assert.match(error.message, /ya ha caducado/);
+  const tirar = lote({ tarea_id: de('Ayer').id, cuantas: 2, que: 'tirar' });
+  assert.ok((await c.luis.rpc('responder_lote', { p: tirar })).error, 'another store');
+  for (let i = 0; i < 2; i++) assert.equal((await c.marta.rpc('responder_lote', { p: tirar })).error, null);
+  const vivos = async () => (await c.marta.from('lotes_vivos').select('nombre').order('nombre')).data.map((x) => x.nombre);
+  assert.deepEqual(await vivos(), ['Hoy', 'Sin contar', 'Viejo']);
+  // Nobody had asked about this one: it is said all the same.
+  await c.marta.rpc('responder_lote', { p: lote({ linea_id: lineas[3].id, cuantas: 0 }) });
+  assert.deepEqual(await vivos(), ['Hoy', 'Sin contar']);
+});
+
+test('lo rebajado se vuelve a mirar y se sabe cuánto se ha salvado', async () => {
+  const c = await cliente('rebaja');
+  const l = linea({ nombre: 'Yogur', caducidad: dia(1), uds_caja: 10, contado: 10, importe: 100 });
+  await guardar(c.marta, entrega({ lineas: [l] }));
+  const ayer = new Date(Date.now() - 86_400_000).toISOString();
+  const rebaja = lote({ linea_id: l.id, cuantas: 30, en: 'uds', que: 'rebajar', descuento: 40, at: ayer });
+  for (let i = 0; i < 2; i++) assert.equal((await c.marta.rpc('responder_lote', { p: rebaja })).error, null);
+  await admin.rpc('preparar_dia');
+  const [t] = await preguntas(c.marta);
+  assert.equal(t.motivo, 'Caduca mañana · lote L1 · quedaban 30 uds al −40 %');
+  await c.marta.rpc('responder_lote', { p: lote({ tarea_id: t.id, cuantas: 5, en: 'uds', que: 'tirar' }) });
+  const { data } = await c.ana.rpc('panel');
+  const centro = data.find((f) => f.periodo === 'semana' && f.tienda_id === c.centro);
+  // A box costs 10 € and has 10 units: 25 left the shelf and 5 were thrown away.
+  assert.deepEqual([centro.salvado, centro.tirado, centro.entregas], [25, 5, 1]);
+  assert.equal(data.length, 6, 'two stores, three periods');
+  assert.deepEqual((await c.marta.rpc('panel')).data, [], 'store staff get no figures');
+});
+
+test('un producto puede tener varias fechas, del albarán o de la balda', async () => {
+  const c = await cliente('fechas');
+  const otra = { id: randomUUID(), lote: 'L2', caducidad: dia(2), cajas: 4 };
+  const l = linea({ nombre: 'Queso', caducidad: dia(1), lotes: [otra] });
+  const e = entrega({ estado: 'en_curso', cerrada_at: null, lineas: [l] });
+  await guardar(c.marta, e);
+  assert.deepEqual((await c.marta.from('lotes_vivos').select()).data, [], 'not until it is closed');
+  for (const rev of [2, 2, 3]) assert.equal((await guardar(c.marta, { ...e, rev, estado: 'cerrada', cerrada_at: new Date().toISOString(), impuestos: [{ tipo: 4, base: 120, cuota: 4.8 }], total: 124.8 })).error, null);
+  const p = { id: randomUUID(), nombre: 'Queso', ean: '', caducidad: dia(0), cuantas: 12, en: 'uds', ocurrido_at: new Date().toISOString() };
+  for (let i = 0; i < 2; i++) assert.equal((await c.marta.rpc('guardar_lote', { p })).error, null);
+  assert.ok((await c.ana.rpc('guardar_lote', { p: { ...p, id: randomUUID() } })).error, 'only a store');
+  const { data } = await c.marta.from('lotes_vivos').select('lote, cuantas, en, producto_id').order('caducidad');
+  assert.deepEqual(data.map((x) => [x.lote, x.cuantas, x.en]), [['', 12, 'uds'], ['L1', 6, 'cajas'], ['L2', 4, 'cajas']]);
+  assert.equal(new Set(data.map((x) => x.producto_id)).size, 1);
+  assert.deepEqual((await c.luis.from('lotes').select()).data, []);
+  const { data: g } = await c.ana.from('entregas').select('impuestos, total').eq('id', e.id).single();
+  assert.deepEqual(g, { impuestos: [{ tipo: 4, base: 120, cuota: 4.8 }], total: 124.8 });
+  assert.equal((await admin.from('recuentos').select('id').eq('cadena_id', c.cadena.id)).data.length, 0);
+});
+
+test('el encargado decide en su tienda lo que la cadena le deja', async () => {
+  const c = await cliente('encargado');
+  const id = c.accesos.find((x) => x.nombre === 'Luis').id ?? (await admin.from('perfiles').select('id').eq('cadena_id', c.cadena.id).eq('nombre', 'Luis').single()).data.id;
+  const e = entrega({ lineas: [linea({ contado: 9 }), linea({ nombre: 'Lima', contado: 9 })] });
+  await guardar(c.luis, e);
+  assert.equal((await revisar(c.luis, e, 0, 'reclamada')).error, null, 'by default, anybody');
+  assert.equal((await c.ana.rpc('guardar_ajustes', { p: { revisa: 'encargado' } })).error, null);
+  assert.match((await revisar(c.luis, e, 1, 'reclamada')).error.message, /las decide el encargado/);
+  assert.ok((await c.luis.rpc('cambiar_rol', { persona: id, a: 'encargado' })).error, 'nobody promotes themselves');
+  assert.ok((await b.ana.rpc('cambiar_rol', { persona: id, a: 'encargado' })).error, 'nor from another chain');
+  assert.ok((await c.ana.rpc('cambiar_rol', { persona: id, a: 'oficina' })).error);
+  assert.equal((await c.ana.rpc('cambiar_rol', { persona: id, a: 'encargado' })).error, null);
+  assert.equal((await revisar(c.luis, e, 1, 'reclamada')).error, null);
+  const rota = async (q) => {
+    const p = { id: randomUUID(), origen: 'balda', nombre: 'Lima', ean: '', motivo: 'Merma', cajas: 2, ocurrida_at: new Date().toISOString(), fotos: [] };
+    await q.rpc('guardar_rotura', { p });
+    return (await c.luis.rpc('decidir_rotura', { rotura: p.id, aprobar: true })).error;
+  };
+  assert.ok(await rota(c.luis), 'not their own');
+  assert.ok(await rota(c.marta), 'nor of another store');
+  assert.deepEqual((await c.luis.from('casos').select('id')).data, [], 'nor the claims');
+  assert.equal((await c.ana.rpc('equipo')).data.find((x) => x.id === id).encargado, true);
+});
+
+test('un turno deja una nota y el siguiente dice que la ha visto', async () => {
+  const c = await cliente('relevo');
+  const p = { id: randomUUID(), texto: ' La cámara pita ', ocurrido_at: new Date().toISOString() };
+  for (let i = 0; i < 2; i++) assert.equal((await c.marta.rpc('guardar_relevo', { p })).error, null);
+  assert.ok((await c.marta.rpc('guardar_relevo', { p: { ...p, id: randomUUID(), texto: ' ' } })).error);
+  assert.ok((await c.luis.rpc('ver_relevo', { relevo: p.id })).error, 'another store');
+  assert.deepEqual((await c.luis.from('relevos').select()).data, []);
+  assert.equal((await c.marta.rpc('ver_relevo', { relevo: p.id })).error, null);
+  const { data } = await c.marta.from('relevos').select('texto, visto_por, creado_por');
+  assert.deepEqual(data.map((r) => [r.texto, r.visto_por === r.creado_por]), [['La cámara pita', true]]);
+});
+
 test('la landing solo puede añadir solicitudes, y nadie las lee desde fuera', async () => {
   const web = createClient(URL, ANON, { auth: { persistSession: false } });
   const email = `${randomUUID()}@lead.test`;

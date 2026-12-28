@@ -66,15 +66,16 @@ export function useCharlas() {
     if (resumen) cambiar(id, (x) => ({ ...x, resumen, resumidos: p.hasta }));
   };
 
-  const preguntar = async (id: string, q: string) => {
+  const preguntar = async (id: string, q: string, foto?: Blob) => {
     const antes = de(id)!;
     const ahora = () => new Date().toISOString();
-    const pregunta: Turno = { role: 'user', text: q, at: ahora() };
+    const pregunta: Turno = { role: 'user', text: q, ...(foto && { foto }), at: ahora() };
     poner({ ...antes, tocada_at: pregunta.at!, turnos: [...antes.turnos, pregunta] });
     ocupar(id, true);
     try {
-      const r = await f.current.preguntar(q, recientes(antes), antes.resumen);
-      cambiar(id, (c) => ({ ...c, tocada_at: ahora(), turnos: [...c.turnos, { ...r, at: ahora() }] }));
+      const { visto, ...r } = await f.current.preguntar(q, recientes(antes), antes.resumen, foto);
+      // What was seen goes with the question it came in: from now on it stands for the photo.
+      cambiar(id, (c) => ({ ...c, tocada_at: ahora(), turnos: [...c.turnos.map((t) => (visto && t.at === pregunta.at ? { ...t, visto } : t)), { ...r, at: ahora() }] }));
       void compactar(id);
     } catch (e) {
       const sinRed = e instanceof ErrorLectura && e.fallo === 'sin_conexion';
@@ -94,16 +95,16 @@ export function useCharlas() {
     },
     elegir,
     /** False when the open conversation is still waiting for an answer. */
-    enviar(texto: string): boolean {
+    enviar(texto: string, foto?: Blob): boolean {
       const q = texto.trim();
-      if (!q || (activa.current && enCurso.current.has(activa.current))) return false;
+      if ((!q && !foto) || (activa.current && enCurso.current.has(activa.current))) return false;
       let c = de(activa.current);
       if (!c) {
-        c = nueva(q, crypto.randomUUID(), Date.now());
+        c = nueva(q || 'Una foto', crypto.randomUUID(), Date.now());
         mostrar([c, ...lista.current]);
         elegir(c.id);
       }
-      void preguntar(c.id, q);
+      void preguntar(c.id, q, foto);
       return true;
     },
     /** Asks again what was left without an answer. */
@@ -112,7 +113,7 @@ export function useCharlas() {
       const pregunta = c?.turnos.at(-2);
       if (!c || enCurso.current.has(c.id) || !pregunta?.fallo || pregunta.role !== 'user') return;
       mostrar(lista.current.map((x) => (x.id === c.id ? { ...c, turnos: c.turnos.slice(0, -2) } : x)));
-      void preguntar(c.id, pregunta.text);
+      void preguntar(c.id, pregunta.text, pregunta.foto);
     },
     /** What the button offered is done: it must not be registered twice. */
     hecha({ charla, turno, accion }: OrigenAlba) {

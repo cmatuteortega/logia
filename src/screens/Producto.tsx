@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import Header from '../components/Header';
 import { IconRecepciones, IconRevisar, IconRotura, IconWarning } from '../components/icons';
-import { Body, Button, Dato, Estado, Footer, Foto, ListRow, RADIUS, Segmented, Vacio } from '../components/ui';
-import { cantidad } from '../../supabase/functions/_shared/reglas';
-import { cadTexto, cajasN, contadoDe, diaTexto, entradasDe, estadoLinea, hora, IMPUTA, porRevisar, textoDiferencia, type Diferencia } from '../datos/logica';
+import { Body, Button, Dato, Estado, Footer, Foto, LinkButton, ListRow, RADIUS, SectionTitle, Segmented, Vacio } from '../components/ui';
+import { cantidad, medida } from '../../supabase/functions/_shared/reglas';
+import { cadTexto, cajasN, caducidades, contadoDe, diaTexto, entradasDe, estadoLinea, hora, IMPUTA, porRevisar, textoDiferencia, type Diferencia } from '../datos/logica';
 import type { Datos, Producto as TProducto } from '../datos/tipos';
 import { ESTADO_ROTURA } from './Rotura';
 
@@ -12,18 +12,22 @@ type Props = {
   producto: TProducto;
   onBack: () => void;
   onRecepcion: (id: string) => void;
-  onDiferencia: (d: Diferencia) => void;
+  /** Missing for whoever does not decide on them. */
+  onDiferencia?: (d: Diferencia) => void;
+  onLote: (clave: string) => void;
   onAbrirRotura: (id: string) => void;
   /** Missing for whoever does not work in a store. */
   onRecuento?: () => void;
+  onFecha?: () => void;
   onRotura?: () => void;
 };
 
-export default function Producto({ datos, producto, onBack, onRecepcion, onDiferencia, onAbrirRotura, onRecuento, onRotura }: Props) {
+export default function Producto({ datos, producto, onBack, onRecepcion, onDiferencia, onLote, onAbrirRotura, onRecuento, onFecha, onRotura }: Props) {
   const [tab, setTab] = useState<'rec' | 'rot'>('rec');
   const entradas = entradasDe(datos, producto);
   const roturas = datos.roturas.filter((r) => r.producto_id === producto.id);
-  const pendientes = entradas.filter((e) => porRevisar(e.entrega, e.linea));
+  const pendientes = onDiferencia ? entradas.filter((e) => porRevisar(e.entrega, e.linea)) : [];
+  const fechas = caducidades(datos).filter((c) => c.lote.producto_id === producto.id);
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -45,7 +49,7 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
           <Dato label="Última cantidad vista">
-            {producto.visto ? `${cajasN(producto.visto.cajas)} · ${diaTexto(producto.visto.at)}` : 'Sin contar'}
+            {producto.visto ? `${medida(producto.visto.cuantas, producto.visto.en)} · ${diaTexto(producto.visto.at)}` : 'Sin contar'}
           </Dato>
           <Dato label="Próxima caducidad">
             {producto.cad ? `${cadTexto(producto.cad)}${producto.lote ? ` · ${producto.lote}` : ''}` : 'Sin leer'}
@@ -56,7 +60,7 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
           <button
             key={e.linea.id}
             type="button"
-            onClick={() => onDiferencia(e)}
+            onClick={() => onDiferencia?.(e)}
             className="press"
             style={{
               border: 0,
@@ -82,6 +86,15 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
             </span>
           </button>
         ))}
+
+        {(onFecha || fechas.length > 0) && (
+          <div>
+            <SectionTitle right={onFecha && <LinkButton onClick={onFecha}>Apuntar una fecha</LinkButton>}>Caducidades</SectionTitle>
+            {fechas.map((c, i) => (
+              <ListRow key={c.lote.clave} onClick={() => onLote(c.lote.clave)} title={cadTexto(c.lote.caducidad)} sub={c.detalle} right={<Estado tono={c.tono}>{c.estado}</Estado>} last={i === fechas.length - 1} />
+            ))}
+          </div>
+        )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Segmented
@@ -146,7 +159,7 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
           </Button>
         )}
         <Button
-          onClick={() => (pendientes.length ? onDiferencia(pendientes[0]) : onRecuento?.())}
+          onClick={() => (pendientes.length ? onDiferencia?.(pendientes[0]) : onRecuento?.())}
           icon={<IconRevisar size={22} />}
           style={{ flex: '1 1 0' }}
         >

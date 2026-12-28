@@ -9,7 +9,13 @@ const linea = (nombre, cajas, importe, extra = {}) => ({ nombre, ean: '', lote: 
 
 export const EAN = '8437001234561';
 
+/** A note of three pages, the last of them forgotten. */
+let falta = false;
+const DUERO = { proveedor: 'Lácteos Duero', numero: 'LD-5', fecha: en(0), palets: 1, impuestos: [{ tipo: 4, base: 150, cuota: 6 }], total: 156 };
+
 const RESPUESTAS = [
+  [/Son 2 páginas/, () => ((falta = true), { ...DUERO, lineas: [linea('Queso fresco', 10, 60, { uds_caja: 12, caducidad: en(1), lote: 'Q1' }), linea('Mantequilla', 5, 40)] })],
+  [/Extrae el albarán/, () => falta && ((falta = false), { proveedor: '', numero: '', lineas: [linea('Nata', 4, 50)] })],
   [/Extrae el albarán/, () => ({
     proveedor: 'Huertas del Tajo', numero: 'HT-88213', fecha: en(0), palets: 2,
     lineas: [
@@ -48,7 +54,8 @@ export const falso = () =>
     const partes = cuerpo.contents[0].parts;
     const texto = partes.map((p) => p.text ?? '').join(' ');
     peticiones.push({ texto, mime: partes.find((p) => p.inlineData)?.inlineData.mimeType, bytes: partes.find((p) => p.inlineData)?.inlineData.data.length });
-    const r = RESPUESTAS.find(([re]) => re.test(texto))?.[1](texto);
+    let r;
+    for (const [re, dar] of RESPUESTAS) if (!r && re.test(texto)) r = dar(texto);
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(r) }] } }] }));
   });

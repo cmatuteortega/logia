@@ -5,9 +5,10 @@ import Header from '../components/Header';
 import { IconCheck, IconDestello, IconFlag, IconRotura, IconWarning } from '../components/icons';
 import { Aviso, Body, Button, Estado, Footer, Foto, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
 import { useFuente } from '../datos/fuente';
+import { MAX_PAGINAS } from '../datos/lectura';
 import { cadTexto, conIncidencia, estadoLinea } from '../datos/logica';
 import type { Entrega, Linea } from '../datos/tipos';
-import { cantidad } from '../../supabase/functions/_shared/reglas';
+import { cantidad, descuadre, euros } from '../../supabase/functions/_shared/reglas';
 
 type Props = {
   entrega: Entrega;
@@ -48,7 +49,11 @@ function Marca({ linea, index }: { linea: Linea; index: number }) {
 
 export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva, onDatos, onAceptar, onRotura, onDescartar, onClose }: Props) {
   const fuente = useFuente();
-  const [camara, setCamara] = useState(false);
+  const [camara, setCamara] = useState<'repetir' | 'sumar' | null>(null);
+  const paginas = entrega.fotos.filter((f) => f.tipo === 'albaran');
+  const leyendo = paginas.some((f) => f.lectura === 'pendiente');
+  const perdida = entrega.estado === 'en_curso' && paginas.some((f) => f.lectura === 'ilegible');
+  const mal = leyendo || perdida ? null : descuadre(entrega.lineas, entrega.impuestos ?? [], entrega.total ?? null);
   const [seguro, setSeguro] = useState(false);
   const { lineas } = entrega;
   const porLeer = entrega.estado === 'por_leer';
@@ -153,8 +158,27 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
                 La foto ya está guardada. Puedes seguir con otra cosa.
               </Aviso>
             )}
-            <Foto foto={entrega.fotos[0]} alt="Albarán" size={220} />
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {paginas.filter((f) => f.lectura !== null).map((f, _, todas) => (
+                <Foto key={f.id} foto={f} alt="Albarán" size={todas.length > 1 ? 150 : 220} />
+              ))}
+            </div>
           </>
+        )}
+        {!porLeer && leyendo && (
+          <Aviso titulo={fuente.cola.online ? 'Leyendo la otra página…' : 'Falta por leer una página'} accion={fuente.cola.online && <UI.Spinner />}>
+            {fuente.cola.online ? 'Sus líneas saldrán al final.' : 'Se leerá al recuperar la conexión. Si cierras antes, sus líneas no entran.'}
+          </Aviso>
+        )}
+        {perdida && (
+          <Aviso tono="alerta" titulo="Una página no se ha podido leer" accion={<LinkButton onClick={() => setCamara('repetir')}>Repetirla</LinkButton>}>
+            La foto está guardada. También puedes añadir sus líneas a mano.
+          </Aviso>
+        )}
+        {mal && (
+          <Aviso titulo={`Las líneas suman ${euros(mal.suman)} y el albarán dice ${euros(mal.dice)}`} accion={<LinkButton onClick={onDatos}>Verlo</LinkButton>}>
+            ¿Falta una página?
+          </Aviso>
         )}
         {pedidas.length > 0 && (
           <div>
@@ -175,6 +199,7 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
         )}
         <div style={{ display: 'flex', justifyContent: 'center', gap: 24, flexWrap: 'wrap' }}>
           <LinkButton onClick={onNueva}>Añadir una línea</LinkButton>
+          {!entrega.ilegible && paginas.length < MAX_PAGINAS && <LinkButton onClick={() => setCamara('sumar')}>Añadir una página</LinkButton>}
           {!porLeer && <LinkButton onClick={onDatos}>Corregir el albarán</LinkButton>}
           <LinkButton onClick={() => (seguro ? onDescartar() : setSeguro(true))}>{seguro ? '¿Seguro? Descartar' : 'Descartar'}</LinkButton>
         </div>
@@ -182,7 +207,7 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
 
       <Footer>
         {porLeer ? (
-          <Button onClick={() => setCamara(true)} variant={entrega.ilegible ? 'primary' : 'secondary'} style={{ flex: 1 }}>
+          <Button onClick={() => setCamara('repetir')} variant={entrega.ilegible ? 'primary' : 'secondary'} style={{ flex: 1 }}>
             Repetir foto
           </Button>
         ) : (
@@ -200,11 +225,15 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
         <Camera
           mode="albaran"
           title="Albarán"
-          subtitle="Una sola foto"
-          onBack={() => setCamara(false)}
+          subtitle={camara === 'sumar' ? 'Otra página' : 'Repetir la foto'}
+          onBack={() => setCamara(null)}
           onShoot={(b) => {
-            setCamara(false);
-            if (b) void fuente.repetirFoto(entrega.id, b);
+            setCamara(null);
+            if (b) void fuente.leerPaginas(entrega.id, [b], camara === 'sumar');
+          }}
+          onPaginas={(bs) => {
+            setCamara(null);
+            void fuente.leerPaginas(entrega.id, bs, camara === 'sumar');
           }}
         />
       )}

@@ -1,6 +1,6 @@
 import { ErrorLectura } from '../datos/fuente';
-import { conLectura } from '../datos/lectura';
-import type { FotoRef, Usuario } from '../datos/tipos';
+import { alLeer, paginasIlegibles, paginasPorLeer } from '../datos/lectura';
+import type { Entrega, FotoRef, Usuario } from '../datos/tipos';
 import { borrar, cambiar, editar, esperaA, todos, una } from './almacen';
 import { refrescar } from './copia';
 import { db, leer } from './supabase';
@@ -40,17 +40,20 @@ async function subirFotos(u: string) {
 
 async function leerPendientes(u: string) {
   for (const e of await todos('entregas', u)) {
-    if (e.estado !== 'por_leer' || e.ilegible) continue;
-    const ref = e.fotos.find((f) => f.tipo === 'albaran');
-    const foto = ref && (await una('fotos', ref.id));
-    if (!foto) continue;
+    if (e.estado !== 'por_leer' && e.estado !== 'en_curso') continue;
+    const paginas = paginasPorLeer(e);
+    const fotos = (await Promise.all(paginas.map((f) => una('fotos', f.id)))).flatMap((f) => f ?? []);
+    if (!fotos.length) continue;
+    const ids = paginas.map((f) => f.id);
+    /** Taken again meanwhile: this reading is of the old ones. */
+    const valen = (x: Entrega) => paginasPorLeer(x).some((f) => ids.includes(f.id));
     // The copy on this phone may be from before there were any rules.
     const control = (await una('copia', u))?.base.ajustes?.control;
     try {
-      const r = await leer('albaran', { imagen: foto.blob });
-      await editar(e.id, (x) => (x.estado === 'por_leer' ? conLectura(r, control) : {}));
+      const r = await leer('albaran', { imagenes: fotos.map((f) => f.blob) });
+      await editar(e.id, (x) => (valen(x) ? alLeer(x, ids, r, control) : {}));
     } catch (err) {
-      if (err instanceof ErrorLectura && err.fallo === 'ilegible') await editar(e.id, () => ({ ilegible: true }));
+      if (err instanceof ErrorLectura && err.fallo === 'ilegible') await editar(e.id, (x) => (valen(x) ? paginasIlegibles(x, ids) : {}));
       else throw new SinConexion();
     }
   }
