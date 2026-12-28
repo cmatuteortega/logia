@@ -178,7 +178,7 @@ export default function RoturaForm({ b, onCambiar, onProducto, onBack, onSave }:
         <UI.Alert style={{ fontSize: 13, padding: '12px 14px' }}>
           <UI.AlertTitle>{sola ? 'Se aprueba sola' : 'Necesita aprobación'}</UI.AlertTitle>
           <UI.AlertDescription>
-            {sola ? `Hasta ${cajasN(ajustes.rotura_sola)} no hace falta que la mire nadie.` : 'La aprueba el responsable; sin cobertura, espera en la cola.'}
+            {sola ? `Hasta ${cajasN(ajustes.rotura_sola)} no hace falta que la mire nadie.` : 'La aprueba el responsable; sin cobertura, se envía al recuperarla.'}
           </UI.AlertDescription>
         </UI.Alert>
       </Body>

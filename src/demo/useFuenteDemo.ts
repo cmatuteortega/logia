@@ -120,7 +120,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     demo: true,
     usuario,
     datos,
-    cola: { pendientes: 0, errores: 0, online: true, rechazados: [] },
+    cola: { pendientes: 0, bloqueados: 0, errores: 0, online: true, atascada: false, rechazados: [] },
     async empezar(foto) {
       const e = nueva(usuario, ajustes.control);
       if (foto) e.fotos = [await guardarFoto(foto, 'albaran')];

@@ -9,6 +9,7 @@ import type { Ajustes, Base, Caso, Datos, Entrega, Linea, Operacion, Producto, P
 // ---------------------------------------------------------------------------
 
 export const cajasN = (n: number) => (n === 1 ? '1 caja' : `${cantidad(n)} cajas`);
+export const cosasN = (n: number) => (n === 1 ? '1 cosa' : `${n} cosas`);
 export const lineasN = (n: number) => (n === 1 ? '1 línea' : `${n} líneas`);
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 export const esHoy = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
@@ -299,13 +300,18 @@ export type Destino =
 
 export type Aviso = { id: string; titulo: string; texto: string; hora: string; tono: Tono; ir: Destino };
 
-export function avisos(d: Datos, u: Usuario, cola: Pick<EstadoCola, 'pendientes' | 'errores' | 'online'>): Aviso[] {
+/** Everything that is still only on this phone. */
+export const sinEnviar = (c: EstadoCola) => c.pendientes + c.bloqueados + c.errores;
+
+export function avisos(d: Datos, u: Usuario, cola: EstadoCola): Aviso[] {
   const out: Aviso[] = [];
-  const n = cola.pendientes + cola.errores;
+  const n = sinEnviar(cola);
   if (cola.errores)
     out.push({ id: `errores-${cola.errores}`, titulo: 'Hay algo que no se ha podido enviar', texto: 'Sigue guardado en este móvil', hora: 'ahora', tono: 'alerta', ir: { s: 'cola' } });
   else if (n && !cola.online)
-    out.push({ id: `cola-${n}`, titulo: `${n} ${n === 1 ? 'envío' : 'envíos'} en cola`, texto: 'Sin cobertura · se suben solos al recuperar señal', hora: 'ahora', tono: 'apagado', ir: { s: 'cola' } });
+    out.push({ id: `cola-${n}`, titulo: `${cosasN(n)} por enviar`, texto: 'Sin cobertura · se envía solo al recuperarla', hora: 'ahora', tono: 'apagado', ir: { s: 'cola' } });
+  else if (n && cola.atascada)
+    out.push({ id: `atascada-${n}`, titulo: `${cosasN(n)} sin poder enviarse`, texto: 'El servidor no responde · se sigue intentando solo', hora: 'ahora', tono: 'apagado', ir: { s: 'cola' } });
   for (const e of d.entregas) {
     const [primera, ...mas] = e.lineas.filter((l) => porRevisar(e, l));
     const cuando = hora(e.cerrada_at ?? e.iniciada_at);

@@ -5,7 +5,17 @@ import type { Ajustes, Caso, Datos, Entrega, FotoRef, Operacion, Persona, Provee
 /** Something the server did not accept. It stays on the phone until a person decides. */
 export type Rechazado = { id: string; titulo: string; motivo: string; /** It can be given up; a delivery cannot. */ olvidable: boolean };
 
-export type EstadoCola = { pendientes: number; errores: number; online: boolean; rechazados: Rechazado[] };
+export type EstadoCola = {
+  /** They go up by themselves. */
+  pendientes: number;
+  /** They wait for a delivery the server refused, so they do not move until that is settled. */
+  bloqueados: number;
+  errores: number;
+  online: boolean;
+  /** There is a connection, but nothing has got through for a while. */
+  atascada: boolean;
+  rechazados: Rechazado[];
+};
 
 export type Fallo = 'ilegible' | 'sin_conexion';
 export class ErrorLectura extends Error {

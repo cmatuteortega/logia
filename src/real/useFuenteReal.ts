@@ -3,14 +3,14 @@ import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
 import { derivar } from '../datos/logica';
 import { huellaDe } from '../datos/tarjeta';
 import type { Base, Persona, Usuario } from '../datos/tipos';
-import { borrar, editar, escuchar, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
+import { borrar, editar, escuchar, esperaA, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
 import { refrescar, VACIA } from './copia';
 import { db, leer, preguntarAlba, resumirAlba } from './supabase';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
 
-type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; rechazados: Rechazado[] };
-const NADA: Movil = { base: VACIA, entregas: [], ops: [], pendientes: 0, rechazados: [] };
+type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; bloqueados: number; rechazados: Rechazado[] };
+const NADA: Movil = { base: VACIA, entregas: [], ops: [], pendientes: 0, bloqueados: 0, rechazados: [] };
 
 const titulo = ({ rpc, args: a }: OperacionLocal) =>
   ({
@@ -25,6 +25,7 @@ const titulo = ({ rpc, args: a }: OperacionLocal) =>
 async function leerMovil(u: string): Promise<Movil> {
   const [copia, entregas, operaciones, fotos] = await Promise.all([una('copia', u), todos('entregas', u), todos('operaciones', u), todos('fotos', u)]);
   const cola = [...entregas.filter((e) => e.rev > e.revSubida), ...operaciones.filter((o) => !o.subida), ...fotos.filter((f) => !f.subida)];
+  const bloqueados = operaciones.filter((o) => !o.subida && !o.error && esperaA(o, entregas)?.error).length;
   const rechazados = [
     ...entregas.filter((e) => e.error).map((e) => ({ id: e.id, titulo: `Recepción de ${e.proveedor || 'proveedor sin nombre'}`, motivo: e.error!, olvidable: false })),
     ...operaciones.filter((o) => o.error).map((o) => ({ id: o.id, titulo: titulo(o), motivo: o.error!, olvidable: true })),
@@ -36,7 +37,8 @@ async function leerMovil(u: string): Promise<Movil> {
     entregas,
     // What the server refused did not happen, so it is not shown as done.
     ops: operaciones.filter((o) => !o.error).sort((a, b) => a.creada_at.localeCompare(b.creada_at)),
-    pendientes: cola.filter((x) => !x.error).length,
+    pendientes: cola.filter((x) => !x.error).length - bloqueados,
+    bloqueados,
     rechazados,
   };
 }
@@ -45,6 +47,7 @@ async function leerMovil(u: string): Promise<Movil> {
 export function useFuenteReal(usuario: Usuario): Fuente {
   const [movil, setMovil] = useState<Movil>(NADA);
   const [online, setOnline] = useState(navigator.onLine);
+  const [atascada, setAtascada] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -57,7 +60,7 @@ export function useFuenteReal(usuario: Usuario): Fuente {
     };
     void cargar();
     const callar = escuchar(() => void cargar());
-    const apagar = arrancar(usuario);
+    const apagar = arrancar(usuario, setAtascada);
     const red = () => setOnline(navigator.onLine);
     window.addEventListener('online', red);
     window.addEventListener('offline', red);
@@ -201,5 +204,6 @@ export function useFuenteReal(usuario: Usuario): Fuente {
     };
   }, [usuario]);
 
-  return { ...acciones, datos, cola: { pendientes: movil.pendientes, errores: movil.rechazados.length, online, rechazados: movil.rechazados } };
+  const { pendientes, bloqueados, rechazados } = movil;
+  return { ...acciones, datos, cola: { pendientes, bloqueados, errores: rechazados.length, online, atascada, rechazados } };
 }

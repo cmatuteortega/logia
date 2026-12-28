@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import UI from '../ds';
-import { IconCheck, IconLogout } from './icons';
-import { Button, LinkButton, ListRow, RADIUS, TONO, Vacio } from './ui';
+import { IconCheck, IconChevronRight, IconLogout } from './icons';
+import { Aviso as Recuadro, Button, LinkButton, ListRow, RADIUS, TONO, Vacio } from './ui';
 import { useAtras } from '../hooks/useAtras';
-import type { Aviso } from '../datos/logica';
+import { cosasN, type Aviso } from '../datos/logica';
 import type { Usuario } from '../datos/tipos';
 
 /** Width of the side menu in the wide layout. */
@@ -109,8 +110,10 @@ export function MenuSheet({
   onClose: () => void;
   onLogout: () => void;
   onCola: () => void;
+  /** What is still only on this phone. */
   pending: number;
 }) {
+  const [saliendo, setSaliendo] = useState(false);
   useAtras(onClose);
   return (
     <div
@@ -142,33 +145,43 @@ export function MenuSheet({
           </div>
         </div>
         <UI.Separator />
-        <button
-          type="button"
-          onClick={onCola}
-          className="press-ghost"
-          style={{
-            ...MENU_ROW,
-            justifyContent: 'space-between',
-          }}
-        >
-          Cola de sincronización
-          <UI.Badge variant="secondary">{pending}</UI.Badge>
-        </button>
-        <UI.Separator />
-        <button
-          type="button"
-          onClick={onLogout}
-          className="press-ghost"
-          style={{
-            ...MENU_ROW,
-            gap: 10,
-            font: '600 15px var(--font-sans)',
-            color: 'var(--destructive)',
-          }}
-        >
-          <IconLogout size={20} />
-          Cerrar sesión
-        </button>
+        {pending > 0 && (
+          <>
+            <button type="button" onClick={onCola} className="press-ghost" style={{ ...MENU_ROW, justifyContent: 'space-between' }}>
+              {cosasN(pending)} por enviar
+              <IconChevronRight size={18} />
+            </button>
+            <UI.Separator />
+          </>
+        )}
+        {saliendo && pending > 0 ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
+            <Recuadro tono="alerta" titulo={`${pending === 1 ? 'Queda' : 'Quedan'} ${cosasN(pending)} por enviar`}>
+              Si cierras sesión no se pierde, pero no se envía hasta que vuelvas a entrar tú en este móvil.
+            </Recuadro>
+            <Button onClick={() => setSaliendo(false)} variant="secondary">
+              Cancelar
+            </Button>
+            <Button onClick={onLogout} variant="dangerOutline">
+              Cerrar sesión igualmente
+            </Button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (pending ? setSaliendo(true) : onLogout())}
+            className="press-ghost"
+            style={{
+              ...MENU_ROW,
+              gap: 10,
+              font: '600 15px var(--font-sans)',
+              color: 'var(--destructive)',
+            }}
+          >
+            <IconLogout size={20} />
+            Cerrar sesión
+          </button>
+        )}
       </div>
     </div>
   );

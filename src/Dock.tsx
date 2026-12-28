@@ -41,6 +41,7 @@ import {
   lineasN,
   porRevisar,
   señaDe,
+  sinEnviar,
   type Destino,
   type Diferencia as TDiferencia,
 } from './datos/logica';
@@ -393,12 +394,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   };
   const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
 
-  const sinEnviar = cola.pendientes + cola.errores;
+  const porEnviar = sinEnviar(cola);
   const envio = cola.errores
     ? { texto: 'hay algo sin enviar', alerta: true }
     : !cola.online
-      ? { texto: sinEnviar ? `sin cobertura, ${sinEnviar} por enviar` : 'sin cobertura', alerta: false }
-      : null;
+      ? { texto: porEnviar ? `sin cobertura, ${porEnviar} por enviar` : 'sin cobertura', alerta: false }
+      : cola.atascada && porEnviar
+        ? { texto: `el servidor no responde, ${porEnviar} por enviar`, alerta: false }
+        : null;
 
   // ---- Screens ---------------------------------------------------------------
 
@@ -897,10 +900,10 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
         <MenuSheet
           wide={wide}
           usuario={usuario}
-          pending={sinEnviar}
+          pending={porEnviar}
           onCola={() => irDestino({ s: 'cola' })}
           onClose={closeAll}
-          onLogout={() => onLogout(sinEnviar)}
+          onLogout={() => onLogout(porEnviar)}
         />
       )}
       {toast && <Toast message={toast} />}

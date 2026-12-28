@@ -1,19 +1,23 @@
 import { ErrorLectura } from '../datos/fuente';
 import { conLectura } from '../datos/lectura';
 import type { FotoRef, Usuario } from '../datos/tipos';
-import { borrar, cambiar, editar, todos, una } from './almacen';
+import { borrar, cambiar, editar, esperaA, todos, una } from './almacen';
 import { refrescar } from './copia';
 import { db, leer } from './supabase';
 
 const CADA_MS = 30_000;
 const COPIA_CADA_MS = 60_000;
 const GUARDA_DIAS = 7;
+const ATASCO_MS = 10 * 60_000;
 
 let usuario: Usuario | null = null;
 let enviando = false;
 let repetir = false;
 let traerDespues = false;
 let espera: number | undefined;
+let alAtascarse: (si: boolean) => void = () => {};
+/** First of the failed passes in a row, all of them with a connection. */
+let fallaDesde: number | null = null;
 
 /** The server got it and said no. Repeating it as it is would not help. A 409 is two
  *  attempts crossing each other, and the next one settles it. */
@@ -82,10 +86,7 @@ async function subirOperaciones(u: string): Promise<boolean> {
   const ops = (await todos('operaciones', u)).sort((a, b) => a.creada_at.localeCompare(b.creada_at));
   for (const o of ops) {
     if (o.error || o.subida) continue;
-    // About a delivery the server does not have as it is here: it would be refused.
-    const antes = (await todos('entregas', u)).find(
-      (e) => e.rev > e.revSubida && (e.id === o.args.p?.entrega_id || e.lineas.some((l) => l.id === o.args.linea)),
-    );
+    const antes = esperaA(o, await todos('entregas', u));
     if (antes) {
       repetir ||= !antes.error;
       continue;
@@ -138,6 +139,21 @@ async function limpiar(u: string) {
   }
 }
 
+/** Being stuck is having a connection and not one whole pass in a while. The copy carries the
+ *  time of the last one, so it still counts after Android kills the app. The failures have to
+ *  last too: the first pass after a night in a pocket often finds the network half up. */
+async function anotarFallo(u: string) {
+  if (!navigator.onLine) {
+    fallaDesde = null;
+    if (usuario?.id === u) alAtascarse(false);
+    return;
+  }
+  const ahora = Date.now();
+  fallaDesde ??= ahora;
+  const ultima = (await una('copia', u).catch(() => undefined))?.at ?? fallaDesde;
+  if (usuario?.id === u && ahora - fallaDesde >= CADA_MS && ahora - ultima >= ATASCO_MS) alAtascarse(true);
+}
+
 /** One pass at a time. The next one is never far, so an error just ends this one. */
 export async function sincronizar(traer = false): Promise<void> {
   if (!usuario) return;
@@ -151,15 +167,20 @@ export async function sincronizar(traer = false): Promise<void> {
   try {
     // Someone else's session must not upload this person's work under their name.
     const { data } = await db.auth.getSession();
-    if (data.session?.user.id !== u.id) return;
+    if (data.session && data.session.user.id !== u.id) return;
+    // Expired, and it could not be renewed: nothing would be accepted.
+    if (!data.session) throw new SinConexion();
     // Reading first: the person is waiting for it.
     await leerPendientes(u.id);
     await subirFotos(u.id);
     const entregas = await subirEntregas(u.id);
     const operaciones = await subirOperaciones(u.id);
     await ponerAlDia(u, traer || entregas || operaciones);
+    fallaDesde = null;
+    if (usuario?.id === u.id) alAtascarse(false);
   } catch (e) {
     if (!(e instanceof SinConexion)) console.error('sync', e);
+    await anotarFallo(u.id);
   } finally {
     enviando = false;
     if (repetir) {
@@ -176,8 +197,10 @@ export function pronto(ms = 1500) {
   espera = window.setTimeout(() => void sincronizar(), ms);
 }
 
-export function arrancar(u: Usuario): () => void {
+export function arrancar(u: Usuario, atascada: (si: boolean) => void): () => void {
   usuario = u;
+  alAtascarse = atascada;
+  fallaDesde = null;
   void navigator.storage?.persist?.().catch(() => false);
   void limpiar(u.id).catch(() => {});
   void sincronizar(true);

@@ -43,7 +43,43 @@ await recorrido(async () => {
   await m.ver('Revisada');
   await m.page.getByRole('button', { name: 'Volver' }).click();
   await m.ver(/sin cobertura|por enviar|Panadería Sol/);
+  await m.boton('Tu cuenta');
+  await m.boton('Cerrar sesión', { exact: true });
+  await m.ver(/^Quedan \d+ cosas por enviar/);
+  await m.captura('29-salir-sin-enviar');
+  await m.boton('Cancelar');
+  await m.boton(/cosas por enviar$/);
+  await m.ver('Se está enviando.');
+  // The phone still says it has a connection, but nothing gets through for a while.
+  const pasada = async () => {
+    await m.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await m.page.waitForTimeout(1_000);
+  };
+  await m.page.clock.install();
+  await pasada();
+  assert.equal(await m.page.getByText('lleva un rato sin responder').count(), 0, 'one failure is not being stuck');
+  await m.page.clock.fastForward('11:00');
+  await pasada();
+  await m.ver(/el servidor lleva un rato sin responder/);
+  await m.captura('29-atascada');
+  await m.atras();
+  await m.ver(/el servidor no responde, \d+ por enviar/);
+  await m.page.clock.resume();
+  // The server refuses the delivery, and what was said about it cannot go up either.
+  const RECEPCION = '**/rest/v1/rpc/guardar_entrega';
+  await m.page.route(RECEPCION, (r) => r.fulfill({ status: 400, json: { code: 'P0001', message: 'Recepción rechazada' } }));
   await m.volver();
+  await m.ver('hay algo sin enviar');
+  await m.boton('Tu cuenta');
+  await m.boton(/cosas por enviar$/);
+  await m.ver('El servidor no lo ha aceptado');
+  await m.ver(/Dependen? de una recepción que el servidor no ha aceptado/);
+  assert.equal(await m.page.getByText('Se está enviando.').count(), 0, 'what is stopped does not say it is being sent');
+  await m.captura('29-en-espera');
+  await m.page.unroute(RECEPCION);
+  await m.boton('Enviar ahora');
+  await m.ver('Todo está enviado');
+  await m.atras();
   const pan = async () => (await admin.from('casos').select('importe, caso_lineas(esperado, contado, danado), entregas!inner(proveedor, fotos(tipo))').eq('tienda_id', c.centro).eq('entregas.proveedor', 'Panadería Sol')).data[0];
   // One damaged while unloading and the missing one that did come, also damaged: two at 5 €.
   await hasta(async () => (await pan())?.importe === 10, 'la reclamación del pan');
@@ -52,8 +88,9 @@ await recorrido(async () => {
   assert.deepEqual(p.entregas.fotos, [{ tipo: 'incidencia' }]);
   await hasta(async () => (await deCentro('roturas')).filter((r) => r.nombre === 'Pan de molde').length === 2, 'las roturas del pan');
   await m.boton('Tu cuenta');
-  await m.boton(/^Cola de sincronización/);
-  await m.ver('Todo está enviado');
+  await m.page.getByRole('button', { name: /por enviar/ }).waitFor({ state: 'detached' });
+  await m.page.getByRole('button', { name: 'Cerrar sesión', exact: true }).waitFor();
+  await m.page.mouse.click(5, 800);
   paso('recepción a mano, rotura en la descarga y revisión, todo sin cobertura');
 
   // ---- The office sets the rules -------------------------------------------

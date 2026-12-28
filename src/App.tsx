@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import Shell from './components/Shell';
 import { Toast } from './components/overlays';
 import Login, { type Acceso } from './screens/Login';
+import { cosasN } from './datos/logica';
 import type { Usuario } from './datos/tipos';
 import Real from './real/Real';
 import { CONFIGURADA, db, entrarConClave, entrarConTarjeta, salir, usuarioGuardado } from './real/supabase';
@@ -73,10 +74,10 @@ export default function App() {
       <Real
         key={sesion.usuario.id}
         usuario={sesion.usuario}
-        onLogout={(sinEnviar) => {
+        onLogout={(n) => {
           void salir();
           setSesion(null);
-          setNotice(sinEnviar ? `Sesión cerrada · quedan ${sinEnviar} envíos para cuando vuelvas a entrar en este móvil` : 'Sesión cerrada');
+          setNotice(n ? `Sesión cerrada · ${cosasN(n)} por enviar cuando vuelvas a entrar en este móvil` : 'Sesión cerrada');
         }}
       />
     );
