@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Charla } from './charlas';
-import type { Ajustes, Caso, Datos, Entrega, FotoRef, Operacion, Persona, Proveedor, Turno, Usuario } from './tipos';
+import type { Ajustes, Busqueda, Caso, Datos, DatosHistorico, Entrega, FilaHistorico, FotoRef, Operacion, Persona, Proveedor, Tramo, Turno, Usuario } from './tipos';
 
 /** Something the server did not accept. It stays on the phone until a person decides. */
 export type Rechazado = { id: string; titulo: string; motivo: string; /** It can be given up; a delivery cannot. */ olvidable: boolean };
@@ -60,6 +60,12 @@ export type Fuente = {
   /** Claims are office work and need the server: they fail instead of waiting. */
   moverCaso(c: Caso, a: Caso['estado'], extra?: { texto_asunto?: string; texto_cuerpo?: string; ref_abono?: string }): Promise<void>;
   guardarCorreo(proveedor_id: string, correo: string): Promise<void>;
+
+  /** Everything received, however long ago. Only for the office, and it needs the server. */
+  verHistorico(b: Busqueda): Promise<{ filas: FilaHistorico[]; total: number }>;
+  verDatos(t: Tramo): Promise<DatosHistorico>;
+  /** A delivery this phone no longer keeps. Null when there is none for this person. */
+  verEntrega(id: string): Promise<Entrega | null>;
 
   /** What the office changes about its chain. It needs the server too. */
   guardarAjustes(cambios: Partial<Ajustes>): Promise<void>;

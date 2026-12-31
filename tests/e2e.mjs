@@ -401,6 +401,41 @@ await recorrido(async () => {
   await o.atras();
   paso('la oficina ve lo que suma cada tienda');
 
+  // From long before what a phone keeps, with its photo on the server.
+  const at = new Date(Date.now() - 200 * 86_400_000).toISOString();
+  const ruta = `${c.cadena.id}/${c.centro}/${crypto.randomUUID()}.jpg`;
+  const papel = await t.page.screenshot({ type: 'jpeg' });
+  assert.equal((await c.marta.storage.from('fotos').upload(ruta, papel, { contentType: 'image/jpeg' })).error, null);
+  const vieja = { id: crypto.randomUUID(), rev: 1, estado: 'cerrada', proveedor: 'Bodegas Antiguas', numero: 'BA-7', iniciada_at: at, cerrada_at: at,
+    lineas: [{ id: crypto.randomUUID(), nombre: 'Vino joven', lote: 'VJ-19', esperado: 10, contado: 10, danado: 0, importe: 200, modo: 'manual', confianza: 1 }],
+    fotos: [{ id: crypto.randomUUID(), tipo: 'albaran', ruta }] };
+  assert.equal((await c.marta.rpc('guardar_entrega', { p: vieja })).error, null);
+  assert.equal(await t.page.getByRole('button', { name: /^Histórico y datos/ }).count(), 0, 'store staff have no history');
+  await o.boton(/^Histórico y datos/);
+  await o.boton('12 meses');
+  await o.page.getByLabel('Buscar en el histórico').fill('vj19');
+  await o.ver('Vino joven · lote VJ-19');
+  await o.captura('48-historico');
+  await o.boton(/^Bodegas Antiguas/);
+  await o.ver('10 de 10 cajas · lote VJ-19');
+  await o.boton(/Albarán original/);
+  await o.page.waitForFunction(() => document.querySelector('[role=dialog] img')?.naturalWidth > 0);
+  await o.captura('49-foto-antigua');
+  await o.boton('Cerrar la foto');
+  await o.atras();
+  await o.ver('Vino joven · lote VJ-19');
+  await o.boton('Datos', { exact: true });
+  await o.ver('Mes a mes');
+  await o.captura('50-datos');
+  await o.cortar();
+  await o.boton('3 meses');
+  await o.ver('No se ha podido traer');
+  await o.volver();
+  await o.boton('Reintentar');
+  await o.ver('Tirado por caducidad');
+  await o.atras();
+  paso('la oficina encuentra por el lote una entrega de hace meses, con su foto');
+
   // ---- Product sheets ------------------------------------------------------
   await t.boton('Buscar o escanear un producto');
   await t.page.getByLabel('Buscar', { exact: true }).fill('mango');

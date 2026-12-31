@@ -211,6 +211,44 @@ export type FilaPanel = {
   sin_precio: number;
 };
 
+/** What the office asks the whole history for. Days as "2026-12-31", both included. */
+export type Tramo = { desde: string; hasta: string; tienda_id: string | null };
+export type Busqueda = Tramo & { /** Supplier, number, product, barcode or lot. */ texto: string; incidencias: boolean; cuantas: number };
+
+export type FilaHistorico = {
+  id: string;
+  tienda_id: string;
+  proveedor: string;
+  numero: string;
+  recibida_at: string;
+  lineas: number;
+  incidencias: number;
+  /** Before taxes. Null when some line came without its amount. */
+  importe: number | null;
+  /** The line it was found in, when it is not the supplier or the number. */
+  coincide: string | null;
+};
+
+type Recibido = { entregas: number; incidencias: number; comprado: number };
+/** What a period comes to, at cost and before taxes. There is nothing by person, on purpose. */
+export type DatosHistorico = Recibido & {
+  /** Deliveries with some line without its amount: `comprado` lacks it. */
+  sin_importe: number;
+  /** Of the claims sent about what came in those days, whenever they were paid. */
+  reclamado: number;
+  cobrado: number;
+  tirado: number;
+  donado: number;
+  salvado: number;
+  roto: number;
+  sin_precio: number;
+  /** "2026-12", the last one first. */
+  meses: (Recibido & { mes: string; tirado: number; salvado: number })[];
+  proveedores: (Recibido & { proveedor: string; reclamado: number; cobrado: number })[];
+  /** What comes short or damaged most often. `cajas`: missing and damaged. */
+  productos: { nombre: string; veces: number; cajas: number }[];
+};
+
 /** What the server knows, as last seen by this phone. */
 export type Base = {
   entregas: Entrega[];

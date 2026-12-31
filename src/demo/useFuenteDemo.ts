@@ -5,7 +5,8 @@ import { caducidades, CASOS_ABIERTOS, contadoDe, danadoDe, derivar, diasTexto, d
 import type { Charla } from '../datos/charlas';
 import type { Ajustes, Caso, Control, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
 import { conLectura, conPaginas } from '../datos/lectura';
-import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, TIENDA } from './ejemplo';
+import { ANTIGUAS, ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, TIENDA } from './ejemplo';
+import { buscarHistorico, sumarHistorico } from './historico';
 
 export type CasoGuardado = Partial<Pick<Caso, 'estado' | 'asunto' | 'cuerpo' | 'abono' | 'importe' | 'enviada_at' | 'insistida_at' | 'reclamado'>> & {
   /** Without the amount, which comes from the lines. */
@@ -189,6 +190,9 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
           : { ...g[c.id], respuesta: g[c.id].respuesta && { ...g[c.id].respuesta!, at: null }, insistida_at: new Date().toISOString() },
       })),
     anularEnlaces: async () => {},
+    verHistorico: async (b) => (await pausa(), buscarHistorico([...datos.entregas, ...ANTIGUAS], b)),
+    verDatos: async (t) => (await pausa(), sumarHistorico([...datos.entregas, ...ANTIGUAS], datos, t)),
+    verEntrega: async (id) => ANTIGUAS.find((e) => e.id === id) ?? null,
     guardarCorreo: async (proveedor, correo) => setCorreos((m) => ({ ...m, [proveedor]: correo })),
     guardarAjustes: async (c) => setAjustes((a) => ({ ...a, ...c })),
     verProveedores: async () =>

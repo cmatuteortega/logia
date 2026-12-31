@@ -6,7 +6,7 @@ import type { CamMode } from '../screens/Camera';
 type De<T extends Accion['tipo']> = Omit<Extract<Accion, { tipo: T }>, 'tipo' | 'nombre'>;
 
 export type Ruta =
-  | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' | 'ajustes' | 'equipo' | 'proveedores' }
+  | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' | 'ajustes' | 'historico' | 'equipo' | 'proveedores' }
   | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
   | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'rotura' | 'caso'; id: string }
   | { s: 'form' | 'diferencia'; id: string; linea: string }

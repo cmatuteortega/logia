@@ -72,6 +72,24 @@ const ENTREGAS: Entrega[] = [
   entrega('r-80', 'ALB-2026-12280', 'Frutas Beltrán', -21, '12:41', 1, JAVI, [linea('l-801', AGUACATE, 24, revisada(25, 'aceptada')), linea('l-802', NARANJA, 30), linea('l-803', LIMA, 6)]),
 ];
 
+/** From before what a phone keeps: only the history finds them. */
+export const ANTIGUAS: Entrega[] = [
+  entrega('r-90', 'ALB-2026-11940', 'Lácteos Coval', -48, '10:05', 1, LUCIA, [linea('l-901', { ...YOGUR, lote: 'LC-092' }, 28), linea('l-902', { ...LECHE, lote: 'LC-095' }, 36)]),
+  entrega('r-91', 'ALB-2026-11602', 'Hortalizas del Sur', -76, '11:20', 2, JAVI, [linea('l-911', { ...TOMATE, lote: 'L-2107' }, 22, revisada(19, 'reclamada')), linea('l-912', { ...PIMIENTO, lote: 'L-2103' }, 14)]),
+  entrega('r-92', 'ALB-2026-10877', 'Frutas Beltrán', -134, '12:35', 1, JAVI, [linea('l-921', { ...AGUACATE, lote: 'L-1893' }, 20, revisada(18, 'aceptada')), linea('l-922', { ...LIMA, lote: 'L-1890' }, 8)]),
+  entrega('r-93', 'ALB-2026-09315', 'Congelados Brea', -221, '08:30', 3, LUCIA, [linea('l-931', { ...GUISANTES, lote: 'CB-019' }, 32)]),
+];
+
+/** What was thrown away, given, saved and broken, some day of each of the last months. */
+export const EUROS_ANTIGUOS = [
+  { at: cuando(0, '09:00'), tirado: 18.4, donado: 6.1, salvado: 26.4, roto: 14.5 },
+  { at: cuando(-7, '09:00'), tirado: 41.2, donado: 12.2, salvado: 31.7, roto: 29 },
+  { at: cuando(-48, '09:00'), tirado: 163.8, donado: 38.5, salvado: 71.2, roto: 52.3 },
+  { at: cuando(-76, '09:00'), tirado: 188.1, donado: 29.9, salvado: 44.6, roto: 61 },
+  { at: cuando(-134, '09:00'), tirado: 204.7, donado: 22.4, salvado: 18.3, roto: 48.6 },
+  { at: cuando(-221, '09:00'), tirado: 231.5, donado: 14.8, salvado: 0, roto: 57.2 },
+];
+
 const PRODUCTOS: ProductoBase[] = ARTICULOS.map((a) => ({
   id: a.ean, nombre: a.nombre, eans: [a.ean], foto: null,
   formato: `${a.unidad[0].toUpperCase()}${a.unidad.slice(1)} · ${a.uds} ${a.uds === 1 ? 'ud' : 'uds'} por caja`,

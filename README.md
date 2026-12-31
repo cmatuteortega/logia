@@ -58,6 +58,11 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
   is the same: what has to be done now for the store, what has to be decided and four figures for the office.
 - **Figures by store, never by person.** `panel()` gives what is owed, recovered, thrown away and
   saved, at cost, to the office only. There is no ranking of employees on purpose.
+- **The history is asked for, not kept.** A phone keeps the last 35 days (`GUARDA_DIAS`). *Histórico y
+  datos*, only for the office, searches everything ever received by supplier, note number, product,
+  barcode or lot (`historico()`) and adds up any period (`datos_historico()`), with the same sums as
+  `panel()`: both read `movimientos()`. Claims count with the delivery they are about. An old sheet and
+  its photo are fetched one at a time (`verEntrega`) and can only be looked at.
 - **Reminders come from the phone.** With the app closed, the phone itself says what expires that day
   (`src/real/recordatorios.ts`), from what it knew the last time it was open. It cannot say what others
   have done since: that needs a push service, see `PENDIENTE.md`.

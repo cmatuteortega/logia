@@ -92,6 +92,13 @@ const aCaso = ({ caso_lineas, entregas, tiendas, proveedores, fotos, respuesta_a
   respuesta: respuesta_importe === null ? null : { at: respuesta_at, de: respuesta_de, como: respuesta_como, ref: respuesta_ref, importe: respuesta_importe, fotos },
 });
 
+/** One that is no longer on this phone. The database decides who can see it. */
+export async function traerEntrega(id: string): Promise<Entrega | null> {
+  const { data, error } = await db.from('entregas').select(SELECT.entregas).eq('id', id).neq('estado', 'descartada').maybeSingle();
+  if (error) throw error;
+  return data && aEntrega(data);
+}
+
 export async function refrescar(u: Usuario): Promise<void> {
   const previa = await una('copia', u.id);
   const base = previa?.base ?? VACIA;

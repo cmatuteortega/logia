@@ -3,10 +3,10 @@ import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
 import { conPaginas } from '../datos/lectura';
 import { derivar } from '../datos/logica';
 import { crearCodigo, huellaDe } from '../datos/tarjeta';
-import type { Base, FotoRef, Persona, Usuario } from '../datos/tipos';
+import type { Base, DatosHistorico, FilaHistorico, FotoRef, Persona, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, esperaA, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
-import { refrescar, VACIA } from './copia';
+import { refrescar, traerEntrega, VACIA } from './copia';
 import { db, leer, preguntarAlba, resumirAlba } from './supabase';
 import { useRecordatorios } from './recordatorios';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
@@ -185,6 +185,18 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         await llamar('mover_caso', { caso: c.id, a, ...extra });
         if (a === 'por_aprobar') avisarAgente();
       },
+      async verHistorico({ desde, hasta, tienda_id, texto, incidencias, cuantas }) {
+        const { data, error } = await db.rpc('historico', { desde, hasta, texto, en_tienda: tienda_id, solo_incidencias: incidencias, tope: cuantas });
+        if (error) throw new Error(error.message);
+        const filas = data as (FilaHistorico & { total: number })[];
+        return { filas, total: filas[0]?.total ?? 0 };
+      },
+      async verDatos({ desde, hasta, tienda_id }) {
+        const { data, error } = await db.rpc('datos_historico', { desde, hasta, en_tienda: tienda_id });
+        if (error) throw new Error(error.message);
+        return data as DatosHistorico;
+      },
+      verEntrega: traerEntrega,
       guardarCorreo: (proveedor, correo) => llamar('correo_proveedor', { proveedor, correo }),
       guardarAjustes: (p) => llamar('guardar_ajustes', { p }),
       async verProveedores() {

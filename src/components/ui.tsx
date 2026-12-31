@@ -410,8 +410,8 @@ export function Footer({ children }: { children: ReactNode }) {
   );
 }
 
-/** Square photo slot. The photo comes from the phone or, once it is no longer there, from the server. */
-export function Foto({ foto, alt, size = 64 }: { foto: FotoRef | null | undefined; alt: string; size?: number }) {
+/** Where a photo can be seen from: the phone or, once it is no longer there, the server. */
+function useFoto(foto: FotoRef | null | undefined) {
   const { verFoto, demo } = useFuente();
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -432,6 +432,12 @@ export function Foto({ foto, alt, size = 64 }: { foto: FotoRef | null | undefine
     };
     // The photo behind an id never changes.
   }, [foto?.id]);
+  return src;
+}
+
+/** Square photo slot. */
+export function Foto({ foto, alt, size = 64 }: { foto: FotoRef | null | undefined; alt: string; size?: number }) {
+  const src = useFoto(foto);
   return (
     <div
       style={{
@@ -448,6 +454,29 @@ export function Foto({ foto, alt, size = 64 }: { foto: FotoRef | null | undefine
       }}
     >
       {src ? <img src={src} alt={alt} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <SinFoto />}
+    </div>
+  );
+}
+
+/** The whole photo over the screen, to read what it says. A tap brings it closer and back. */
+export function FotoGrande({ foto, onCerrar }: { foto: FotoRef; onCerrar: () => void }) {
+  const src = useFoto(foto);
+  const [cerca, setCerca] = useState(false);
+  useAtras(onCerrar);
+  return (
+    <div role="dialog" aria-label="Foto ampliada" style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'var(--noche)', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', color: '#fff' }}>
+        {src ? (
+          <img src={src} alt="Foto ampliada" onClick={() => setCerca(!cerca)} style={{ margin: 'auto', cursor: 'pointer', ...(cerca ? { width: '250%' } : { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }) }} />
+        ) : (
+          <span style={{ margin: 'auto', padding: 24, font: '400 15px/1.4 var(--font-sans)' }}>Buscando la foto… Si no está en este móvil, hace falta conexión.</span>
+        )}
+      </div>
+      <div style={{ padding: 16, flexShrink: 0 }}>
+        <Button onClick={onCerrar} variant="onDark" style={{ width: '100%' }}>
+          Cerrar la foto
+        </Button>
+      </div>
     </div>
   );
 }

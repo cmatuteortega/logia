@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import Header from '../components/Header';
 import { IconCheck, IconEtiqueta, IconRevisar, IconRotura, IconWarning } from '../components/icons';
-import { Aviso, Body, Button, Dato, Estado, Footer, Foto, ListRow, Marca, SectionTitle } from '../components/ui';
+import { Aviso, Body, Button, Dato, Estado, Footer, Foto, FotoGrande, LinkButton, ListRow, Marca, SectionTitle, Vacio } from '../components/ui';
 import { cantidad, euros } from '../../supabase/functions/_shared/reglas';
-import { cadTexto, contadoDe, danadoDe, diaTexto, estadoEntrega, estadoLinea, hora, porRevisar, type Diferencia } from '../datos/logica';
-import type { Datos, Entrega, Linea } from '../datos/tipos';
+import { useFuente } from '../datos/fuente';
+import { cadTexto, contadoDe, danadoDe, diaLargo, esHoy, estadoEntrega, estadoLinea, hora, porRevisar, type Diferencia } from '../datos/logica';
+import type { Datos, Entrega, FotoRef, Linea } from '../datos/tipos';
+import { useServidor } from '../hooks/useServidor';
 
 type Props = {
   datos: Datos;
@@ -23,6 +26,7 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
   const comprobadas = entrega.lineas.filter((l) => l.contado !== null).length;
   const paginas = entrega.fotos.filter((f) => f.tipo === 'albaran');
   const impuestos = entrega.impuestos ?? [];
+  const [grande, setGrande] = useState<FotoRef | null>(null);
   const evidencias = entrega.fotos.filter((f) => f.tipo === 'incidencia');
 
   const lista = (lineas: Linea[]) =>
@@ -51,6 +55,8 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
             contado === null ? `${cantidad(l.esperado)} cajas previstas` : `${cantidad(contado)} de ${cantidad(l.esperado)} cajas`,
             danadoDe(l) > 0 && `${cantidad(danadoDe(l))} mal`,
             l.caducidad && `cad. ${cadTexto(l.caducidad)}`,
+            l.lote && `lote ${l.lote}`,
+            ...(l.lotes ?? []).map((x) => ['y', x.caducidad && `cad. ${cadTexto(x.caducidad)}`, x.lote && `lote ${x.lote}`].filter(Boolean).join(' ')),
           ]
             .filter(Boolean)
             .join(' · ')}
@@ -65,7 +71,7 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
       <Header
         onBack={onBack}
         title={entrega.proveedor || 'Proveedor sin nombre'}
-        sub={[entrega.numero, `${diaTexto(entrega.iniciada_at)} ${hora(entrega.cerrada_at ?? entrega.iniciada_at)}`, tienda].filter(Boolean).join(' · ')}
+        sub={[entrega.numero, `${esHoy(entrega.iniciada_at) ? 'hoy' : diaLargo(entrega.iniciada_at)} ${hora(entrega.cerrada_at ?? entrega.iniciada_at)}`, tienda].filter(Boolean).join(' · ')}
       />
       <Body>
         {entrega.error && (
@@ -97,6 +103,7 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
           <SectionTitle>Documento</SectionTitle>
           <ListRow
             lead={<Foto foto={paginas[0]} alt="Albarán" />}
+            onClick={paginas.length ? () => setGrande(paginas[0]) : undefined}
             title={paginas.length > 1 ? `Albarán original · ${paginas.length} fotos` : 'Albarán original'}
             sub={`Recibido por ${datos.personas[entrega.creada_por] ?? 'la tienda'}`}
             last
@@ -110,14 +117,14 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
           {paginas.length > 1 && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
               {paginas.slice(1).map((f) => (
-                <Foto key={f.id} foto={f} alt="Página del albarán" size={104} />
+                <Ampliable key={f.id} foto={f} alt="Página del albarán" onClick={() => setGrande(f)} />
               ))}
             </div>
           )}
           {evidencias.length > 0 && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
               {evidencias.map((f) => (
-                <Foto key={f.id} foto={f} alt="Foto del producto" size={104} />
+                <Ampliable key={f.id} foto={f} alt="Foto del producto" onClick={() => setGrande(f)} />
               ))}
             </div>
           )}
@@ -139,6 +146,34 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
           </Button>
         )}
       </Footer>}
+      {grande && <FotoGrande foto={grande} onCerrar={() => setGrande(null)} />}
+    </div>
+  );
+}
+
+const Ampliable = ({ foto, alt, onClick }: { foto: FotoRef; alt: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} aria-label={`Ampliar: ${alt}`} style={{ padding: 0, border: 0, background: 'transparent', cursor: 'pointer' }}>
+    <Foto foto={foto} alt={alt} size={104} />
+  </button>
+);
+
+/** One that this phone no longer keeps, brought from the server to look at it. Nothing about it can
+ *  be changed from here. */
+export function Archivada({ id, ...p }: Pick<Props, 'datos' | 'onBack' | 'onProducto'> & { id: string }) {
+  const { verEntrega } = useFuente();
+  const { datos: r, fallo, recargar } = useServidor(async () => ({ entrega: await verEntrega(id) }));
+  if (r?.entrega) return <Recepcion {...p} entrega={r.entrega} />;
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <Header onBack={p.onBack} title="Recepción" />
+      <Body>
+        {fallo && (
+          <Aviso titulo="No se ha podido traer" accion={<LinkButton onClick={() => void recargar()}>Reintentar</LinkButton>}>
+            Ya no está en este móvil: hace falta conexión para verla.
+          </Aviso>
+        )}
+        {!fallo && <Vacio>{r ? 'Esta recepción ya no existe.' : 'Buscando…'}</Vacio>}
+      </Body>
     </div>
   );
 }

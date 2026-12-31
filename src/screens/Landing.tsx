@@ -1,12 +1,12 @@
 import AIInputBar from '../components/AIInputBar';
-import { IconAjustes, IconBell, IconChevronRight, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconRevisar, IconRotura } from '../components/icons';
+import { IconAjustes, IconBell, IconChevronRight, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconResumen, IconRevisar, IconRotura } from '../components/icons';
 import { ActionRow, Vacio, Cifras, Estado, IconButton, LinkButton, ListRow, SectionTitle, TONO } from '../components/ui';
 import type { Aviso } from '../datos/logica';
 import { euro } from './Semana';
 import type { FilaRecepcion } from './Recepciones';
 import type { Usuario } from '../datos/tipos';
 
-export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | null;
+export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | 'historico' | null;
 
 type Props = {
   usuario: Usuario;
@@ -38,6 +38,8 @@ type Props = {
   onRevisar: () => void;
   onRoturar: () => void;
   onRecepciones: () => void;
+  /** Only for whoever runs the chain. */
+  onHistorico?: () => void;
   onBuscar: () => void;
 };
 
@@ -148,6 +150,15 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             desc={p.usuario.tienda_id ? 'Balda, conductor o merma' : 'Por aprobar'}
             count={p.roturaCount}
           />
+          {p.onHistorico && (
+            <ActionRow
+              current={seccion === 'historico'}
+              onClick={p.onHistorico}
+              icon={<IconResumen size={28} />}
+              title="Histórico y datos"
+              desc="Todas las entregas y lo que suman"
+            />
+          )}
         </div>
 
         {!menu && (

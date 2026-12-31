@@ -56,6 +56,18 @@ En este orden. Los móviles con la app de antes siguen funcionando.
 - [ ] Si se pone un dominio propio, crear la variable `VITE_WEB_URL` en GitHub Actions con esa dirección
       y repartir otro APK. La dirección de antes tiene que seguir abriéndose 30 días.
 
+## Publicar «Histórico y datos»
+
+En este orden: la app nueva pregunta por funciones que la base de antes no tiene. Los móviles con la
+app de antes siguen funcionando.
+
+- [ ] `npx supabase db push --remote`
+- [ ] Repartir el APK nuevo.
+- [ ] Entrar como oficina y abrir una entrega de hace más de 35 días, con su foto.
+
+Sin hacer todavía: descargar el histórico en un archivo para la gestoría. En Android hacen falta dos
+complementos de Capacitor (guardar y compartir archivos).
+
 ## Avisos al momento con la app cerrada
 
 Ahora avisa el propio móvil, con lo que sabía la última vez que se abrió la app. Para que avise de lo

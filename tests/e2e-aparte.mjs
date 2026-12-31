@@ -230,6 +230,16 @@ await recorrido(async () => {
   await d.boton('Resumen de la semana');
   await d.captura('28-demo-resumen');
   await d.atras();
+  await d.boton(/^Histórico y datos/);
+  await d.boton('12 meses');
+  await d.page.getByLabel('Buscar en el histórico').fill('L-1893');
+  await d.boton(/^Frutas Beltrán/);
+  await d.ver(/lote L-1893/);
+  await d.atras();
+  await d.boton('Datos', { exact: true });
+  await d.ver('Mes a mes');
+  await d.captura('28-demo-datos');
+  await d.atras();
   await d.boton(/^Revisar/);
   await d.boton(/^Caducidades/);
   await d.captura('28-demo-caducidades');

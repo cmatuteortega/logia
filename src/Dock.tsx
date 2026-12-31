@@ -12,12 +12,13 @@ import DatosAlbaran from './screens/DatosAlbaran';
 import Diferencia from './screens/Diferencia';
 import Equipo from './screens/Equipo';
 import Fecha from './screens/Fecha';
+import Historico, { historicoInicial } from './screens/Historico';
 import Landing, { type Seccion } from './screens/Landing';
 import LineaForm from './screens/LineaForm';
 import Lineas from './screens/Lineas';
 import Producto from './screens/Producto';
 import Proveedores from './screens/Proveedores';
-import Recepcion from './screens/Recepcion';
+import Recepcion, { Archivada } from './screens/Recepcion';
 import Recepciones, { type FilaRecepcion, type RecepcionesTab } from './screens/Recepciones';
 import Reclamacion from './screens/Reclamacion';
 import Relevo from './screens/Relevo';
@@ -81,6 +82,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const [analyzing, setAnalyzing] = useState(false);
   const [rev, setRev] = useState<RevKind>('cant');
   const [tab, setTab] = useState<RecepcionesTab>('hoy');
+  const [historico, setHistorico] = useState(historicoInicial);
   const [rotura, setRotura] = useState<Borrador | null>(null);
 
   const [draft, setDraft] = useState('');
@@ -126,8 +128,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const irProducto = (id: string) => ir({ s: 'producto', id });
   const irEntrega = (id: string) => {
     const e = entregaDe(id);
-    if (e) ir({ s: abierta(e) ? 'lineas' : 'recepcion', id });
-    else flash('Esa recepción ya no está en este móvil');
+    // Older than what the phone keeps: its sheet asks the server for it.
+    ir({ s: e && abierta(e) ? 'lineas' : 'recepcion', id });
   };
   const decide = puedeRevisar(usuario, datos.ajustes);
   const irDiferencia = (d: TDiferencia) => {
@@ -438,6 +440,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const SECCIONES: Partial<Record<Ruta['s'], Seccion>> = {
     lineas: 'recepcionar', form: 'recepcionar', datos: 'recepcionar',
     revisar: 'revisar', diferencia: 'revisar', tarea: 'revisar', fecha: 'revisar', caso: 'revisar',
+    historico: 'historico',
     roturaOrigen: 'roturar', roturaForm: 'roturar', rotura: 'roturar',
   };
   const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
@@ -491,6 +494,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       onRevisar={() => abrir({ s: 'revisar' })}
       onRoturar={() => abrir({ s: 'roturaOrigen' })}
       onRecepciones={() => abrir({ s: 'hist' })}
+      onHistorico={
+        usuario.oficina
+          ? () => {
+              setHistorico(historicoInicial());
+              abrir({ s: 'historico' });
+            }
+          : undefined
+      }
       onBuscar={() => {
         listoParaLeer();
         abrir({ s: 'buscar' });
@@ -525,6 +536,9 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             <Ajustes onBack={volver} onEquipo={() => ir({ s: 'equipo' })} onProveedores={() => ir({ s: 'proveedores' })} onHecho={flash} />
           )
         );
+
+      case 'historico':
+        return usuario.oficina && <Historico filtro={historico} onFiltro={setHistorico} onBack={volver} onRecepcion={irEntrega} />;
 
       case 'equipo':
         return usuario.oficina && <Equipo onBack={volver} onHecho={flash} />;
@@ -885,24 +899,23 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
 
       case 'recepcion': {
         const e = entregaDe(ruta.id);
+        if (!e) return <Archivada key={ruta.id} id={ruta.id} datos={datos} onBack={volver} onProducto={irProducto} />;
         return (
-          e && (
-            <Recepcion
-              datos={datos}
-              entrega={e}
-              onBack={volver}
-              onProducto={irProducto}
-              onDiferencia={decide ? irDiferencia : undefined}
-              onRotura={
-                e.tienda_id === usuario.tienda_id && e.estado === 'cerrada'
-                  ? () => {
-                      prepararRotura({ origen: 'conductor', entrega: e, sub: lineasN(e.lineas.length) });
-                      ir({ s: 'roturaForm' });
-                    }
-                  : undefined
-              }
-            />
-          )
+          <Recepcion
+            datos={datos}
+            entrega={e}
+            onBack={volver}
+            onProducto={irProducto}
+            onDiferencia={decide ? irDiferencia : undefined}
+            onRotura={
+              e.tienda_id === usuario.tienda_id && e.estado === 'cerrada'
+                ? () => {
+                    prepararRotura({ origen: 'conductor', entrega: e, sub: lineasN(e.lineas.length) });
+                    ir({ s: 'roturaForm' });
+                  }
+                : undefined
+            }
+          />
         );
       }
 

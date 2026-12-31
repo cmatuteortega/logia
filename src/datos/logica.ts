@@ -14,6 +14,13 @@ export const lineasN = (n: number) => (n === 1 ? '1 línea' : `${n} líneas`);
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 export const esHoy = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 export const diaTexto = (iso: string) => (esHoy(iso) ? 'hoy' : new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }));
+/** With its year: the history goes back further than one. */
+export const diaLargo = (iso: string) => new Date(iso).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'short', year: 'numeric' });
+/** "Diciembre de 2026", from "2026-12". */
+export const mesTexto = (mes: string) => {
+  const t = new Date(`${mes}-15`).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return t[0].toUpperCase() + t.slice(1);
+};
 /** "2026-08-05" as printed on a label. */
 export const cadTexto = (iso: string | null) => (iso ? iso.split('-').reverse().join('/').replace(/\/20(\d\d)$/, '/$1') : '');
 export const hoyIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });

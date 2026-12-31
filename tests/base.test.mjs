@@ -613,3 +613,76 @@ test('las fotos del proveedor no se duplican, tienen un tope y solo las ve la of
   const { data } = await a.ana.from('fotos').select('ruta').eq('caso_id', r.id).limit(1).single();
   assert.equal((await a.ana.storage.from('fotos').download(data.ruta)).error, null);
 });
+
+test('la oficina busca en todo el histórico y nadie más', async () => {
+  const c = await cliente('historico');
+  const hace = (n) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const vieja = entrega({
+    numero: 'ALB-0071', iniciada_at: hace(200), cerrada_at: hace(200),
+    lineas: [
+      linea({ nombre: 'Jamón cocido', ean: '8412345678904', lote: 'L-22 60', contado: 8, danado: 1, lotes: [{ id: randomUUID(), lote: 'ZZ-9', caducidad: dia(-190), cajas: 2 }] }),
+      linea({ nombre: 'Lima', importe: 30 }),
+    ],
+  });
+  const nueva = entrega({ proveedor: 'Lácteos Coval', numero: 'B-2', lineas: [linea({ nombre: 'Yogur', lote: '', importe: null })] });
+  const norte = entrega({ numero: 'N-1' });
+  for (const [quien, e] of [[c.marta, vieja], [c.marta, nueva], [c.luis, norte], [c.marta, entrega({ estado: 'en_curso', cerrada_at: null })]]) assert.equal((await guardar(quien, e)).error, null);
+  const buscar = async (x = {}, quien = c.ana) => {
+    const { data, error } = await quien.rpc('historico', { desde: dia(-365), hasta: dia(1), ...x });
+    assert.equal(error, null);
+    return data;
+  };
+  const ids = async (x) => (await buscar(x)).map((e) => e.id);
+
+  assert.deepEqual(new Set(await ids()), new Set([vieja.id, nueva.id, norte.id]), 'only closed ones');
+  assert.deepEqual(await ids({ desde: dia(-30) }).then((x) => x.includes(vieja.id)), false);
+  for (const texto of ['ALB 0071', 'jamon', '8412345678904', 'l2260', 'zz9']) assert.deepEqual(await ids({ texto }), [vieja.id], texto);
+  assert.deepEqual(await ids({ texto: 'lacteos' }), [nueva.id]);
+  assert.deepEqual(await ids({ en_tienda: c.norte }), [norte.id]);
+  assert.deepEqual(await ids({ solo_incidencias: true }), [vieja.id]);
+  assert.deepEqual(await ids({ texto: '%' }), [], 'nothing is a wildcard');
+
+  const [v] = await buscar({ texto: 'zz9' });
+  assert.deepEqual([v.coincide, v.lineas, v.incidencias, v.importe, v.total], ['Jamón cocido · lote ZZ-9', 2, 1, 150, 1]);
+  assert.equal((await buscar({ texto: 'frutas' }))[0].coincide, null);
+  assert.equal((await buscar({ texto: 'coval' }))[0].importe, null, 'an amount that is not known is not made up');
+  const una = await buscar({ tope: 1 });
+  assert.deepEqual([una.length, una[0].total], [1, 3]);
+
+  assert.deepEqual(await buscar({}, c.marta), []);
+  assert.ok((await buscar({ tope: 300 }, a.ana)).every((e) => [a.centro, a.norte].includes(e.tienda_id)), 'only their own chain');
+  assert.deepEqual(await buscar({ en_tienda: c.centro }, a.ana), [], 'nor by asking for the store of another');
+  const anon = createClient(URL, ANON, { auth: { persistSession: false } });
+  assert.ok((await anon.rpc('historico', { desde: dia(-1), hasta: dia(1) })).error);
+  for (const fn of ['movimientos', 'recibidas']) assert.ok((await c.ana.rpc(fn, fn === 'recibidas' ? { desde: dia(-1), hasta: dia(1), en_tienda: null } : {})).error, `${fn} is not for the app`);
+});
+
+test('los datos de un periodo cuadran con sus entregas', async () => {
+  const c = await cliente('datos');
+  const ayer = new Date(Date.now() - 86_400_000).toISOString();
+  const mala = entrega({ cerrada_at: ayer, iniciada_at: ayer, lineas: [linea({ caducidad: dia(1), contado: 8 }), linea({ nombre: 'Mango', caducidad: null })] });
+  const buena = entrega({ proveedor: 'Lácteos Coval', numero: 'B-2', lineas: [linea({ nombre: 'Yogur', importe: null, precio: null })] });
+  for (const e of [mala, buena]) assert.equal((await guardar(c.marta, e)).error, null);
+  await c.marta.rpc('responder_lote', { p: { id: randomUUID(), tarea_id: null, linea_id: mala.lineas[0].id, lote_id: null, cuantas: 3, en: 'cajas', que: 'tirar', descuento: null, at: new Date().toISOString() } });
+  const ver = async (x = {}, quien = c.ana) => (await quien.rpc('datos_historico', { desde: dia(-3), hasta: dia(1), ...x })).data;
+
+  const d = await ver();
+  assert.deepEqual([d.entregas, d.incidencias, d.comprado, d.sin_importe], [2, 1, 240, 1]);
+  assert.deepEqual([d.tirado, d.reclamado, d.cobrado], [36, 0, 0], 'nothing has been sent yet');
+  assert.deepEqual(d.productos, [{ nombre: 'Aguacate', veces: 1, cajas: 2 }]);
+  assert.deepEqual(d.proveedores.map((p) => [p.proveedor, p.entregas, p.incidencias, p.comprado]), [['Frutas Sol', 1, 1, 240], ['Lácteos Coval', 1, 0, 0]]);
+  assert.equal(d.meses.reduce((t, m) => t + m.comprado, 0), 240);
+  assert.equal(d.meses.reduce((t, m) => t + m.tirado, 0), 36);
+
+  const [k] = await caso(mala.id);
+  await admin.from('casos').update({ estado: 'cobrada', enviada_at: ayer, reclamado: 24, importe: 12 }).eq('id', k.id);
+  const e = await ver();
+  assert.deepEqual([e.reclamado, e.cobrado], [24, 12], 'what was asked for at first and what came back');
+  assert.deepEqual([e.proveedores[0].reclamado, e.proveedores[0].cobrado], [24, 12]);
+
+  const norte = await ver({ en_tienda: c.norte });
+  assert.deepEqual([norte.entregas, norte.comprado, norte.tirado, norte.meses, norte.proveedores], [0, 0, 0, [], []]);
+  assert.equal((await ver({}, c.marta)).entregas, 0, 'store staff get no figures');
+  const ajena = await ver({ en_tienda: c.centro }, a.ana);
+  assert.deepEqual([ajena.entregas, ajena.tirado, ajena.productos], [0, 0, []], 'another chain');
+});

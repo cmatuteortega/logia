@@ -83,7 +83,7 @@ function vista(f: Ficha, d: Datos): Vista {
   switch (f.tipo) {
     case 'entrega': {
       const e = d.entregas.find((x) => x.id === f.id);
-      if (!e) return { icono: IconAlbaran, ...nada };
+      if (!e) return { icono: IconAlbaran, titulo: f.titulo, detalle: 'Toca para abrirla' };
       const s = estadoEntrega(e, d);
       return { icono: IconAlbaran, titulo: e.proveedor || 'Proveedor sin nombre', detalle: [e.numero, e.lineas.length > 0 && lineasN(e.lineas.length), cuando(e.iniciada_at)].filter(Boolean).join(' · '), estado: s.texto, tono: s.tono };
     }
