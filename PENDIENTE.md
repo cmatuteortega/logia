@@ -47,9 +47,9 @@ En este orden, porque la app nueva lee columnas que la base de antes no tiene:
 
 En este orden. Los móviles con la app de antes siguen funcionando.
 
-- [ ] `npx supabase db push --remote`
-- [ ] `npx supabase functions deploy --remote`
-- [ ] Pasar estos cambios a `main`, para que Vercel publique la página. No hay que añadir variables.
+- [x] `npx supabase db push --remote`
+- [x] `npx supabase functions deploy --remote`
+- [x] Pasar estos cambios a `main`, para que Vercel publique la página. No hay que añadir variables.
 - [ ] Repartir el APK nuevo, siempre después de lo anterior: sus correos ya llevan el enlace.
 - [ ] Enviar una reclamación a un correo propio, abrir el enlace en un móvil, responder y comprobar que
       aparece en *Revisar* → *Reclamaciones*.
