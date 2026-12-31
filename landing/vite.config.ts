@@ -9,7 +9,7 @@ const ruta = (x: string) => fileURLToPath(new URL(x, import.meta.url));
 export default defineConfig({
   root: ruta('.'),
   plugins: [react()],
-  build: { outDir: '../dist-landing', emptyOutDir: true, rollupOptions: { input: [ruta('index.html'), ruta('responder.html')] } },
+  build: { outDir: '../dist-landing', emptyOutDir: true, rollupOptions: { input: [ruta('index.html'), ruta('privacidad.html'), ruta('responder.html')] } },
   // The supplier's page is built from the pieces of the app.
   server: { host: true, port: 5174, fs: { allow: ['..'] } },
 });

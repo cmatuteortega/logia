@@ -107,7 +107,16 @@ form{background:#fbfaf6;border-radius:10px;padding:clamp(20px,2.6vw,32px);displa
 label{font-size:14.5px;display:grid;gap:6px;color:var(--soft)}
 .w{grid-column:1/-1}
 input,select{height:46px;border:1px solid #16382a4d;border-radius:7px;padding:0 12px;font:16px 'IBM Plex Sans',sans-serif;background:#fff;color:var(--ink);width:100%}
-#status{font-size:14px;color:var(--soft)}
+#status,.note{font-size:14px;color:var(--soft)}
+.note{margin-top:-10px}
+.note a,.legal a{color:var(--v);text-underline-offset:3px}
+.legal>*{max-width:44rem}
+.legal h1{font-size:clamp(34px,4.6vw,52px);margin-bottom:10px}
+.legal h2{font-size:clamp(22px,2.4vw,27px);margin:44px 0 10px}
+.legal p+p{margin-top:14px}
+.legal .s{margin-bottom:26px}
+.legal ul{margin:0 0 14px;padding-left:20px}
+.legal li{margin:6px 0}
 footer{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:24px 40px;font-size:15px;padding-block:44px!important}
 footer img{height:36px;width:auto;margin-bottom:12px}
 footer nav{max-width:none;margin:0;height:auto;flex-wrap:wrap;gap:8px 24px}

@@ -236,7 +236,7 @@ export default function Responder({ codigo }: { codigo: string }) {
           )}
           <Campo label="Quién responde" value={de} onChange={(t) => setDe(t.slice(0, 80))} />
           {fallo && <Problema motivo={fallo} />}
-          <div style={suave}>Podéis cambiar la respuesta desde este mismo enlace hasta que {i.cadena} la revise.</div>
+          <div style={suave}>Podéis cambiar la respuesta desde este mismo enlace hasta que {i.cadena} la revise. <a href="/privacidad" target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>Privacidad</a></div>
         </Body>
         <Footer>
           <Button onClick={() => void enviar()} disabled={enviando || !de.trim()} icon={<IconCheck size={22} />} style={{ flex: 1 }}>

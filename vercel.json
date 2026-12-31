@@ -4,6 +4,7 @@
   "buildCommand": "npm run build:landing",
   "outputDirectory": "dist-landing",
   "cleanUrls": true,
+  "alias": ["albaai.vercel.app", "logia-gilt.vercel.app"],
   "headers": [
     {
       "source": "/responder",
