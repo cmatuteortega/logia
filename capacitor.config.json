@@ -1,6 +1,6 @@
 {
   "appId": "com.ailelog.recepcion",
-  "appName": "Alba",
+  "appName": "Alba AI",
   "webDir": "dist",
   "plugins": {
     "SystemBars": {

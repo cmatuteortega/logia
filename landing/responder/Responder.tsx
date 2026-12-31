@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cantidad, COMO_ABONA, detalleLinea, euros, importeAceptado, MOTIVOS_RESPUESTA, reclamadas } from '../../supabase/functions/_shared/reglas';
-import { LogoAlba } from '../../src/components/Marca';
+import logo from '../img/alba-ai-green.svg';
 import Header from '../../src/components/Header';
 import { IconCheck } from '../../src/components/icons';
 import { StepperRow } from '../../src/components/Stepper';
@@ -48,7 +48,7 @@ function Marco({ proveedor, children }: { proveedor?: string; children: ReactNod
     <div style={{ height: '100dvh', boxSizing: 'border-box', paddingBottom: 'env(safe-area-inset-bottom)', maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', background: 'var(--background)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
         <div style={{ flex: 1 }}>
-          <LogoAlba alto={26} />
+          <img src={logo} alt="Alba AI" style={{ display: 'block', height: 26, width: 'auto' }} />
         </div>
         {proveedor && <span style={{ font: '400 13px/1.2 var(--font-sans)', color: 'var(--muted-foreground)', textAlign: 'right' }}>{proveedor}</span>}
       </div>

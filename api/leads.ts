@@ -19,7 +19,7 @@ async function avisar(lead: { name: string; email: string; phone: string; busine
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
       // resend.dev only delivers to the address of the Resend account itself.
       body: JSON.stringify({
-        from: 'Alba <onboarding@resend.dev>',
+        from: 'Alba AI <onboarding@resend.dev>',
         to,
         reply_to: lead.email,
         subject: `Demo: ${lead.name.replace(/\s+/g, ' ')}`,

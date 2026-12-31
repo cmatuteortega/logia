@@ -1,4 +1,4 @@
-# Alba · Recepción y reclamaciones
+# Alba AI · Recepción y reclamaciones
 
 Android-first app for small supermarket chains. The store photographs the delivery note,
 accepts the lines and closes the delivery; the agent asks for a count or a photo on a few of
