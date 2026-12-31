@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { cantidad, COMO_ABONA, detalleLinea, euros, importeAceptado, MOTIVOS_RESPUESTA, reclamadas } from '../../supabase/functions/_shared/reglas';
+import { LogoAlba } from '../../src/components/Marca';
 import Header from '../../src/components/Header';
 import { IconCheck } from '../../src/components/icons';
 import { StepperRow } from '../../src/components/Stepper';
@@ -46,8 +47,9 @@ function Marco({ proveedor, children }: { proveedor?: string; children: ReactNod
   return (
     <div style={{ height: '100dvh', boxSizing: 'border-box', paddingBottom: 'env(safe-area-inset-bottom)', maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', background: 'var(--background)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-        <img src="/favicon.svg" alt="" width={26} height={26} />
-        <span style={{ font: '700 17px/1 var(--font-heading)', flex: 1 }}>ailelog</span>
+        <div style={{ flex: 1 }}>
+          <LogoAlba alto={26} />
+        </div>
         {proveedor && <span style={{ font: '400 13px/1.2 var(--font-sans)', color: 'var(--muted-foreground)', textAlign: 'right' }}>{proveedor}</span>}
       </div>
       {children}
@@ -251,7 +253,7 @@ export default function Responder({ codigo }: { codigo: string }) {
     <Marco proveedor={i.proveedor}>
       <Body gap={16}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
-          <h1 style={{ margin: 0, font: '600 24px/1.15 var(--font-heading)', textWrap: 'balance' }}>{i.cadena} ha encontrado diferencias en vuestra entrega</h1>
+          <h1 style={{ margin: 0, font: '400 24px/1.15 var(--font-heading)', textWrap: 'balance' }}>{i.cadena} ha encontrado diferencias en vuestra entrega</h1>
           <div style={suave}>
             {albaran} · recibido el {new Date(i.recibida_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })} en {i.tienda}
           </div>

@@ -104,7 +104,7 @@ export default function Chat({ usuario, charla, thinking, draft, onDraft, onSend
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', boxSizing: 'border-box' }}>
       <Header
         onBack={onBack}
-        title="Asistente Alba"
+        title="Alba"
         sub={
           <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {charla?.titulo ?? (demo ? 'Demostración con datos de ejemplo' : 'Conversación nueva')}

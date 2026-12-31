@@ -1,4 +1,4 @@
-# Logia · Recepción y reclamaciones
+# Alba · Recepción y reclamaciones
 
 Android-first app for small supermarket chains. The store photographs the delivery note,
 accepts the lines and closes the delivery; the agent asks for a count or a photo on a few of
@@ -121,7 +121,7 @@ Then, once per project:
 
 ## Android APK
 
-`.github/workflows/android.yml` builds the APK and uploads it as `ailelog-apk`. It is signed
+`.github/workflows/android.yml` builds the APK and uploads it as `alba-apk`. It is signed
 with the app's own key, so each version installs over the previous one, when these repository
 secrets exist:
 

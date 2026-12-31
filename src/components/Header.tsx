@@ -29,7 +29,7 @@ export default function Header({ onBack, title, sub, right }: Props) {
         </IconButton>
       )}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        <h1 style={{ margin: 0, font: '600 18px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>{title}</h1>
+        <h1 style={{ margin: 0, font: '400 20px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>{title}</h1>
         {sub && <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>{sub}</div>}
       </div>
       {right}

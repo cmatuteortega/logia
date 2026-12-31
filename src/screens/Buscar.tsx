@@ -67,7 +67,7 @@ function Visor({ leyendo, yaLeido, escribiendo, onLeer }: Pick<Props, 'leyendo' 
         height: 248,
         borderRadius: RADIUS,
         overflow: 'hidden',
-        background: '#14100c',
+        background: 'var(--noche)',
         color: '#fff',
         display: 'flex',
         flexDirection: 'column',
@@ -116,7 +116,7 @@ function Visor({ leyendo, yaLeido, escribiendo, onLeer }: Pick<Props, 'leyendo' 
         disabled={leyendo}
         variant="onDark"
         icon={<IconFoto size={22} />}
-        style={{ position: 'relative', height: 48, background: 'rgba(60,54,48,.92)' }}
+        style={{ position: 'relative', height: 48, background: 'rgba(38,66,52,.92)' }}
       >
         {leyendo ? 'Leyendo el código…' : '¿No se lee? Haz una foto'}
       </Button>

@@ -200,7 +200,7 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
             <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
               {etiquetaFoto ? <Foto foto={etiquetaFoto} alt="Etiqueta" /> : <PedirFoto onClick={() => leerEtiqueta(null)} label="Fotografiar la etiqueta" size={64} />}
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ font: '600 17px/1.2 var(--font-heading)', color: 'var(--foreground)', textWrap: 'pretty' }}>
+                <div style={{ font: '400 19px/1.2 var(--font-heading)', color: 'var(--foreground)', textWrap: 'pretty' }}>
                   {l.nombre}
                 </div>
                 <div style={SMALL}>{l.ean ? `EAN ${l.ean}` : 'Sin EAN'}</div>

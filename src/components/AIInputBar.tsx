@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFuente } from '../datos/fuente';
 import { useGrabacion } from '../hooks/useGrabacion';
-import { IconArrowUp, IconDestello, IconMic } from './icons';
+import { IconArrowUp, IconMic } from './icons';
+import { IconAlba } from './Marca';
 import { IconButton, RADIUS } from './ui';
 
 const CHIPS = ['¿Qué me falta por revisar?', 'Roturas de esta semana', 'Caducidades cortas'];
@@ -97,7 +98,7 @@ export default function AIInputBar({ value, onChange, onSend, placeholder, leadi
     >
       {leadingIcon && (
         <div style={{ color: 'var(--muted-foreground)', flexShrink: 0, display: 'flex' }}>
-          <IconDestello />
+          <IconAlba />
         </div>
       )}
       <input

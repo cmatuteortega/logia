@@ -2,7 +2,8 @@ import { useState } from 'react';
 import UI from '../ds';
 import Camera from './Camera';
 import Header from '../components/Header';
-import { IconCheck, IconDestello, IconFlag, IconRotura, IconWarning } from '../components/icons';
+import { IconCheck, IconFlag, IconRotura, IconWarning } from '../components/icons';
+import { IconAlba } from '../components/Marca';
 import { Aviso, Body, Button, Estado, Footer, Foto, IconButton, LinkButton, ListRow, SectionTitle } from '../components/ui';
 import { useFuente } from '../datos/fuente';
 import { MAX_PAGINAS } from '../datos/lectura';
@@ -183,7 +184,7 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
         {pedidas.length > 0 && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <IconDestello />
+              <IconAlba />
               <SectionTitle>Alba te pide</SectionTitle>
             </div>
             {pedidas.map((l, i) => fila(l, i === pedidas.length - 1))}

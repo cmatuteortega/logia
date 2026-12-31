@@ -50,6 +50,6 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: ailelog-apk
+          name: alba-apk
           path: ${{ runner.temp }}/logia.apk
           if-no-files-found: error

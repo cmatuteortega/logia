@@ -13,7 +13,7 @@ export const MENU_WIDTH = 380;
 const SCRIM = {
   position: 'absolute' as const,
   inset: 0,
-  background: 'rgba(20,16,12,.45)',
+  background: 'rgba(16,41,30,.45)',
   zIndex: 40,
 };
 
@@ -98,7 +98,7 @@ export function NotifSheet({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-          <div style={{ font: '600 18px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>Notificaciones</div>
+          <div style={{ font: '400 20px/1.15 var(--font-heading)', color: 'var(--foreground)' }}>Notificaciones</div>
           {avisos.some((a) => !leidos.has(a.id)) && <LinkButton onClick={onLeer}>Marcar leídas</LinkButton>}
         </div>
         {avisos.map((n, i) => (

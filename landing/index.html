@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0c4a2e" />
-    <title>ailelog · Recepción de albaranes para almacenes</title>
+    <meta name="theme-color" content="#16382a" />
+    <title>Alba · Recepción de albaranes para almacenes</title>
     <meta name="description" content="Fotografía el albarán, escanea cada producto y detecta lo que falta antes de que se vaya el camión." />
     <meta property="og:title" content="El albarán dice 24 cajas. Han llegado 22." />
     <meta property="og:description" content="La app Android que compara lo que firmas con lo que recibes." />
@@ -14,7 +14,7 @@
   <body>
     <header class="band">
       <nav aria-label="Principal">
-        <a class="logo" href="#inicio"><img src="/favicon.svg" alt="" width="32" height="32" />ailelog</a>
+        <a class="logo" href="#inicio"><img src="./img/alba-white.svg" alt="Alba" width="84" height="34" /></a>
         <a class="link" href="#como">Cómo funciona</a>
         <a class="link" href="#preguntas">Preguntas</a>
         <a class="btn small" href="#demo">Pedir demo</a>
@@ -27,7 +27,7 @@
           <div class="pitch">
             <h1>El albarán dice 24&nbsp;cajas. Han llegado&nbsp;22.</h1>
             <p>
-              ailelog lee el albarán con una foto y te ayuda a comprobar cada producto en el muelle. Lo que falta se ve
+              Alba lee el albarán con una foto y te ayuda a comprobar cada producto en el muelle. Lo que falta se ve
               antes de que se vaya el camión.
             </p>
             <a class="btn" href="#demo">Pedir una demo</a>
@@ -48,7 +48,7 @@
               <span class="sign">Recibí conforme</span>
             </div>
             <div class="phone">
-              <img src="./img/cantidad.webp" width="824" height="1720" alt="Pantalla de ailelog: 22 cajas recibidas de aguacate Hass y el aviso «Faltan 2 cajas frente al albarán»" />
+              <img src="./img/cantidad.webp" width="824" height="1720" alt="Pantalla de Alba: 22 cajas de aguacate Hass contadas, porque la última vez faltaron 2" />
             </div>
           </div>
         </div>
@@ -69,7 +69,7 @@
           <h2>Del papel al palé comprobado</h2>
           <ol class="steps">
             <li>
-              <div class="crop"><img src="./img/lineas.webp" width="824" height="1720" loading="lazy" alt="Lista de productos leídos del albarán, con una incidencia marcada" /></div>
+              <div class="crop"><img src="./img/lineas.webp" width="824" height="1720" loading="lazy" alt="Lista de productos leídos del albarán, con los tres que Alba pide comprobar y el motivo" /></div>
               <h3>Fotografía el albarán</h3>
               <p>La IA saca el proveedor y todas las líneas de producto. Nadie teclea la lista.</p>
             </li>
@@ -92,7 +92,7 @@
           <div>
             <h2>Las roturas, con motivo y foto</h2>
             <p>
-              Una caja aplastada en la balda no es lo mismo que una que llega rota en el camión. ailelog separa los dos
+              Una caja aplastada en la balda no es lo mismo que una que llega rota en el camión. Alba separa los dos
               casos para que quede claro a quién se imputa.
             </p>
             <ul>
@@ -101,7 +101,7 @@
               <li>Pendiente de aprobación por el responsable</li>
             </ul>
           </div>
-          <div class="phone"><img src="./img/rotura.webp" width="824" height="1720" loading="lazy" alt="Formulario para registrar una rotura de producto en balda" /></div>
+          <div class="phone"><img src="./img/rotura.webp" width="824" height="1720" loading="lazy" alt="Formulario para registrar una rotura durante la descarga" /></div>
         </div>
       </section>
 
@@ -129,7 +129,7 @@
         <div class="wrap">
           <div>
             <h2>Pruébala con uno de tus albaranes</h2>
-            <p>Déjanos tus datos y te escribimos para enseñarte ailelog con un caso de tu almacén.</p>
+            <p>Déjanos tus datos y te escribimos para enseñarte Alba con un caso de tu almacén.</p>
           </div>
           <form id="lead" action="/api/leads" method="post">
             <label for="name">Nombre</label>
@@ -162,7 +162,7 @@
     </main>
 
     <footer class="band">
-      <div class="wrap"><span class="logo">ailelog</span><span>Recepción de albaranes para almacenes de alimentación</span></div>
+      <div class="wrap"><img src="./img/alba-green.svg" alt="Alba" width="74" height="30" /><span>Recepción de albaranes para almacenes de alimentación</span></div>
     </footer>
     <script type="module" src="./main.ts"></script>
   </body>

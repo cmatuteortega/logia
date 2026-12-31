@@ -7,6 +7,9 @@ introducing a styling layer.
 - Design-system components come from `public/ds/` via the `UI` proxy in `src/ds.ts`.
   The bundle's stylesheet is a closed set of utility classes; for any colour outside it
   use the CSS tokens directly (`var(--primary)`, `var(--destructive)`, …).
+- The brand is Alba. Its colours and headline letter live in `public/marca/marca.css`, shared by the app,
+  the landing and the suppliers' page; the logo is `src/components/Marca.tsx`. No yellow next to the green.
+  `logia` and `ailelog` stay in the Android id, storage keys and badge codes: changing them breaks installs.
 - There is one set of screens (`src/Dock.tsx`, `src/screens/`) and two sources of data behind
   the `Fuente` interface (`src/datos/fuente.ts`): `src/real/` and `src/demo/`. A screen never
   asks which one it has, except to simulate a microphone or a camera in the demo.

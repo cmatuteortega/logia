@@ -18,7 +18,7 @@ export const TIENDA = 't-1';
 
 export type Empleado = Usuario & { usuario: string; password: string; tarjeta: string };
 
-const EMPRESA = { cadena_id: 'c-1', cadena: 'Alba Fresh', tienda_id: TIENDA, tienda: 'Muelle 3' };
+const EMPRESA = { cadena_id: 'c-1', cadena: 'Mercados Ribera', tienda_id: TIENDA, tienda: 'Muelle 3' };
 
 /** Demo employees. They ship in the APK: never put a real password here. */
 export const EMPLEADOS: Empleado[] = [
@@ -106,7 +106,7 @@ export const BASE: Base = {
   ],
   esperadas: [
     { proveedor: 'Verduras Gandía', veces: 8, semanas: 8, hora: '14:00', lineas: 8 },
-    { proveedor: 'Panadería Alba', veces: 7, semanas: 8, hora: '15:30', lineas: 3 },
+    { proveedor: 'Panadería Olmo', veces: 7, semanas: 8, hora: '15:30', lineas: 3 },
     { proveedor: 'Aceites Lucena', veces: 5, semanas: 8, hora: '17:00', lineas: 6 },
     { proveedor: 'Carnes Medina', veces: 4, semanas: 8, hora: '18:15', lineas: 4 },
   ],

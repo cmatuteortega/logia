@@ -36,7 +36,7 @@ export default function Producto({ datos, producto, onBack, onRecepcion, onDifer
         <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
           <Foto foto={producto.foto} alt="Etiqueta del producto" size={72} />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
-            <h2 style={{ margin: 0, font: '600 18px/1.2 var(--font-heading)', color: 'var(--foreground)' }}>
+            <h2 style={{ margin: 0, font: '400 20px/1.2 var(--font-heading)', color: 'var(--foreground)' }}>
               {producto.nombre}
             </h2>
             <div style={{ font: '400 13px/1.35 var(--font-sans)', color: 'var(--muted-foreground)' }}>

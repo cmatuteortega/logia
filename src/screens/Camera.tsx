@@ -95,7 +95,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
 
   return (
     <div style={{ position: 'absolute', inset: 0, zIndex: 30 }}>
-      <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: '#14100c' }}>
+      <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--noche)' }}>
         <div
           style={{
             flex: 1,
@@ -120,7 +120,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
               <IconBack />
             </IconButton>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
-              <div style={{ font: '600 18px/1.15 var(--font-heading)', color: '#fff' }}>{title}</div>
+              <div style={{ font: '400 20px/1.15 var(--font-heading)', color: '#fff' }}>{title}</div>
               <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'rgba(255,255,255,.7)' }}>{subtitle}</div>
             </div>
             <div style={{ width: 48 }} />
@@ -136,7 +136,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
               margin: '0 12px',
               borderRadius: RADIUS,
               overflow: 'hidden',
-              background: '#221c15',
+              background: 'var(--noche-alta)',
             }}
           >
             <video
@@ -293,7 +293,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'rgba(20,16,12,.88)',
+            background: 'rgba(16,41,30,.88)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -312,7 +312,7 @@ export default function Camera({ mode, title, subtitle, analyzing = false, onBac
               animation: 'spin .9s linear infinite',
             }}
           />
-          <div style={{ font: '600 18px/1.3 var(--font-heading)', color: '#fff', textAlign: 'center' }}>
+          <div style={{ font: '400 20px/1.3 var(--font-heading)', color: '#fff', textAlign: 'center' }}>
             {analyzingTitle}
           </div>
           <div

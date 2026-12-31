@@ -51,7 +51,7 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', alignItems: 'center', minHeight: 56, padding: '6px 4px 6px 16px', flexShrink: 0 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <h1 style={{ margin: 0, font: '600 20px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>
+          <h1 style={{ margin: 0, font: '400 23px/1.1 var(--font-heading)', color: 'var(--foreground)' }}>
             {p.usuario.tienda}
           </h1>
           <div style={{ font: '400 13px/1.25 var(--font-sans)', color: 'var(--muted-foreground)' }}>

@@ -1,13 +1,6 @@
 @import '../../public/ds/styles.css';
+@import '../../public/marca/marca.css';
 
-/* Same corrections over the design system as the app's own index.html. */
-:root {
-  --radius: 0.75rem;
-  --border: oklch(0.9 0.008 106.5);
-  --muted-foreground: oklch(0.47 0.022 107.3);
-  --destructive: oklch(0.52 0.21 27.3);
-  --destructive-soft: oklch(0.95 0.03 20);
-}
 body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
 .no-shrink > * { flex-shrink: 0; }
 .press:active { filter: brightness(0.92); }

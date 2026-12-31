@@ -88,22 +88,3 @@ export const IconMenos = icon(Minus);
 export const IconMic = icon(Mic);
 export const IconTorch = icon(Zap);
 export const IconWarning = icon(TriangleAlert);
-
-/** The "destello" the user picked over the sparkle. */
-export const IconDestello = ({ size = 18, strokeWidth = 1.75 }: P) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={strokeWidth}
-    strokeLinecap="round"
-    aria-hidden
-  >
-    <path d="M12 4v16" />
-    <path d="M4 12h16" />
-    <path d="M6.5 6.5l11 11" />
-    <path d="M17.5 6.5l-11 11" />
-  </svg>
-);

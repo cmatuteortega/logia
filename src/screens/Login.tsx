@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Header from '../components/Header';
+import { LogoAlba } from '../components/Marca';
 import { Button, RADIUS } from '../components/ui';
 import { useCamera } from '../hooks/useCamera';
 import { useEscaner } from '../hooks/useEscaner';
@@ -99,7 +100,7 @@ function QrLogin({ acceso, onLogin, onDemo, onPassword }: Props & { onPassword: 
       : 'Centra el QR de tu tarjeta de empleado');
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: '#14100c' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'var(--noche)' }}>
       <div
         style={{
           flex: 1,
@@ -112,7 +113,10 @@ function QrLogin({ acceso, onLogin, onDemo, onPassword }: Props & { onPassword: 
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '22px 20px 18px', flexShrink: 0 }}>
-          <div style={{ font: '600 24px/1.1 var(--font-heading)', letterSpacing: '-.01em', color: '#fff' }}>
+          <div style={{ marginBottom: 20 }}>
+            <LogoAlba alto={34} noche />
+          </div>
+          <div style={{ font: '400 28px/1.1 var(--font-heading)', letterSpacing: '-.01em', color: '#fff' }}>
             Identifícate
           </div>
           <div style={{ font: '400 14px/1.35 var(--font-sans)', color: 'rgba(255,255,255,.7)' }}>
@@ -128,7 +132,7 @@ function QrLogin({ acceso, onLogin, onDemo, onPassword }: Props & { onPassword: 
             margin: '0 12px',
             borderRadius: RADIUS,
             overflow: 'hidden',
-            background: '#221c15',
+            background: 'var(--noche-alta)',
           }}
         >
           <video

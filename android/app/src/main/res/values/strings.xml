@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ailelog</string>
-    <string name="title_activity_main">ailelog</string>
+    <string name="app_name">Alba</string>
+    <string name="title_activity_main">Alba</string>
     <string name="package_name">com.ailelog.recepcion</string>
     <string name="custom_url_scheme">com.ailelog.recepcion</string>
 </resources>

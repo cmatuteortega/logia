@@ -73,7 +73,7 @@ export default function Equipo({ onBack, onHecho }: { onBack: () => void; onHech
               {deOficina.map((p, i) => (
                 <ListRow key={p.id} title={p.nombre} sub={tienda(p.tienda_id) || 'Oficina'} last={i === deOficina.length - 1} />
               ))}
-              <Vacio>Entran con correo y contraseña. Para añadir o quitar a alguien aquí, habla con Logia.</Vacio>
+              <Vacio>Entran con correo y contraseña. Para añadir o quitar a alguien aquí, habla con el equipo de Alba.</Vacio>
             </div>
           </>
         )}
@@ -261,7 +261,7 @@ function Tarjeta({ nombre, tienda, codigo, onHecho }: DatosTarjeta & { onHecho: 
               </svg>
             )}
           </div>
-          <div style={{ marginTop: 16, font: '600 18px/1.2 var(--font-heading)' }}>{nombre}</div>
+          <div style={{ marginTop: 16, font: '400 20px/1.2 var(--font-heading)' }}>{nombre}</div>
           <div style={{ marginTop: 4, font: '400 14px/1.25 var(--font-sans)' }}>{tienda}</div>
         </div>
         <Aviso titulo="Que la escanee ahora con su móvil">

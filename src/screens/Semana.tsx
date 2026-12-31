@@ -62,7 +62,7 @@ export default function Semana({ datos, inicial = 'semana', onBack, onReclamacio
                 <SectionTitle>Tienda a tienda</SectionTitle>
                 {filas.map((f) => (
                   <div key={f.tienda_id} style={{ padding: 14, borderRadius: RADIUS, border: '1px solid var(--border)', background: 'var(--card)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ font: '600 16px/1.2 var(--font-heading)', color: 'var(--foreground)' }}>{datos.tiendas[f.tienda_id] ?? 'Tienda'}</div>
+                    <div style={{ font: '400 17px/1.2 var(--font-heading)', color: 'var(--foreground)' }}>{datos.tiendas[f.tienda_id] ?? 'Tienda'}</div>
                     {detalle(sumar([f]))}
                   </div>
                 ))}

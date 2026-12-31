@@ -199,7 +199,7 @@ export function ActionRow({
     >
       {icon}
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={{ font: '600 19px/1.1 var(--font-heading)' }}>{title}</span>
+        <span style={{ font: '400 21px/1.1 var(--font-heading)' }}>{title}</span>
         <span style={{ font: '400 14px/1.25 var(--font-sans)', color: soft }}>{desc}</span>
       </span>
       {!!count && (
