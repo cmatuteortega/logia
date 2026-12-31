@@ -138,7 +138,8 @@ The version code comes from the commit's date, so a phone refuses an older build
 
 ## Landing
 
-`npm run dev:landing`. Its form saves to the `leads` table through `SUPABASE_URL`
+`npm run dev:landing`. In production at https://albaai.vercel.app, set as `alias` in `vercel.json`; keep the
+older address there, because suppliers' links already sent use it. Its form saves to the `leads` table through `SUPABASE_URL`
 and `SUPABASE_ANON_KEY`, set in Vercel. That key can add requests and not read them; never give
 Vercel the service role key.
 

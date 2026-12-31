@@ -12,7 +12,7 @@ import { useRecordatorios } from './recordatorios';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
 
 /** Where suppliers answer: the site Vercel serves (`landing/`). */
-const WEB = (import.meta.env.VITE_WEB_URL || 'https://logia-gilt.vercel.app').replace(/\/$/, '');
+const WEB = (import.meta.env.VITE_WEB_URL || 'https://albaai.vercel.app').replace(/\/$/, '');
 
 type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; bloqueados: number; rechazados: Rechazado[] };
 const SIN_RESPUESTA = { enviada_at: null, respuesta: null, insistida_at: null, reclamado: null };
