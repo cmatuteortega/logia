@@ -3,9 +3,9 @@ import { cantidad, euros } from '../../supabase/functions/_shared/reglas';
 import Header from '../components/Header';
 import { IconCaducidades, IconCantidades, IconEtiqueta, IconFlag } from '../components/icons';
 import { Body, Button, Cifras, Estado, LinkButton, ListRow, SectionTitle, Segmented, TONO, Vacio } from '../components/ui';
-import { caducidades, CASOS_ABIERTOS, diferencias, porRevisar, signo, type Diferencia, type LoteVivo } from '../datos/logica';
+import { caducidades, CASOS_ABIERTOS, diferencias, haRespondido, porRevisar, signo, type Diferencia, type LoteVivo } from '../datos/logica';
 import type { Caso, Datos } from '../datos/tipos';
-import { ESTADO_CASO } from './Reclamacion';
+import { estadoCaso } from './Reclamacion';
 
 export type RevKind = 'cant' | 'cad' | 'recl';
 
@@ -33,6 +33,9 @@ export default function Revisar({ datos, oficina, kind, onKind, onBack, onDifere
   const difs = diferencias(datos);
   const lotes = caducidades(datos);
   const abiertos = datos.casos.filter((c) => CASOS_ABIERTOS.includes(c.estado));
+  const teToca = (c: Caso) => c.estado === 'por_aprobar' || c.estado === 'rechazada' || haRespondido(c);
+  const mios = abiertos.filter(teToca);
+  const suyos = abiertos.filter((c) => !teToca(c));
   const cerrados = datos.casos.filter((c) => !CASOS_ABIERTOS.includes(c.estado));
 
   const cantidades = difs.map((d) => {
@@ -85,8 +88,8 @@ export default function Revisar({ datos, oficina, kind, onKind, onBack, onDifere
         title={c.proveedor}
         sub={`${c.tienda} · ${c.numero || 'sin número'}`}
         right={
-          <Estado tono={ESTADO_CASO[c.estado][1]} meta={c.importe ? euros(c.importe) : 'sin importe'}>
-            {ESTADO_CASO[c.estado][0]}
+          <Estado tono={estadoCaso(c)[1]} meta={c.importe ? euros(c.importe) : 'sin importe'}>
+            {estadoCaso(c)[0]}
           </Estado>
         }
         last={i === cs.length - 1}
@@ -115,11 +118,19 @@ export default function Revisar({ datos, oficina, kind, onKind, onBack, onDifere
                 { label: 'Cobrado', value: suma(cerrados.filter((c) => c.estado === 'cobrada')) },
               ]}
             />
-            <div>
-              <SectionTitle>Abiertas</SectionTitle>
-              {casos(abiertos)}
-              {!abiertos.length && <Vacio>No hay reclamaciones abiertas.</Vacio>}
-            </div>
+            {!abiertos.length && <Vacio>No hay reclamaciones abiertas.</Vacio>}
+            {mios.length > 0 && (
+              <div>
+                <SectionTitle>Te toca a ti</SectionTitle>
+                {casos(mios)}
+              </div>
+            )}
+            {suyos.length > 0 && (
+              <div>
+                <SectionTitle>Esperando</SectionTitle>
+                {casos(suyos)}
+              </div>
+            )}
             {datos.subidas.length > 0 && (
               <div>
                 <SectionTitle>Subidas de precio</SectionTitle>

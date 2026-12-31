@@ -43,6 +43,19 @@ En este orden, porque la app nueva lee columnas que la base de antes no tiene:
       siguiente llega. Algunas marcas (Xiaomi, Huawei…) paran las apps cerradas: si no llega, quitarle
       a la app la restricción de batería.
 
+## Publicar la respuesta del proveedor
+
+En este orden. Los móviles con la app de antes siguen funcionando.
+
+- [ ] `npx supabase db push --remote`
+- [ ] `npx supabase functions deploy --remote`
+- [ ] Pasar estos cambios a `main`, para que Vercel publique la página. No hay que añadir variables.
+- [ ] Repartir el APK nuevo, siempre después de lo anterior: sus correos ya llevan el enlace.
+- [ ] Enviar una reclamación a un correo propio, abrir el enlace en un móvil, responder y comprobar que
+      aparece en *Revisar* → *Reclamaciones*.
+- [ ] Si se pone un dominio propio, crear la variable `VITE_WEB_URL` en GitHub Actions con esa dirección
+      y repartir otro APK. La dirección de antes tiene que seguir abriéndose 30 días.
+
 ## Avisos al momento con la app cerrada
 
 Ahora avisa el propio móvil, con lo que sabía la última vez que se abrió la app. Para que avise de lo

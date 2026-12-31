@@ -378,6 +378,18 @@ export const sinConfirmar = (d: Datos, c: Caso) =>
 
 export const CASOS_ABIERTOS: Caso['estado'][] = ['por_redactar', 'por_aprobar', 'enviada', 'prometida', 'rechazada'];
 
+/** The supplier has answered and the office has not said anything yet. */
+export const haRespondido = (c: Caso) => c.estado === 'enviada' && !!c.respuesta?.at;
+/** "aceptan 61,00 € de 77,00 €" */
+export const ofrecenTexto = (c: Caso) =>
+  c.lineas.every((l) => !l.aceptada) ? 'no aceptan nada' : c.importe ? `aceptan ${euros(c.respuesta!.importe)} de ${euros(c.importe)}` : 'aceptan, sin importe en el albarán';
+/** Days the supplier has gone without answering, or null when it is not their turn. */
+export const diasEsperando = (c: Caso): number | null => {
+  const desde = c.insistida_at ?? c.enviada_at;
+  return c.estado === 'enviada' && !haRespondido(c) && desde ? Math.floor((Date.now() - Date.parse(desde)) / 86_400_000) : null;
+};
+export const RECORDAR_DIAS = 3;
+
 export type Destino =
   | { s: 'cola' | 'revisar' | 'relevo' | 'semana' }
   | { s: 'recepcion' | 'rotura' | 'caso' | 'tarea' | 'producto' | 'lineas'; id: string }
@@ -449,6 +461,8 @@ export function avisos(d: Datos, u: Usuario, cola: EstadoCola): Aviso[] {
     for (const c of d.casos)
       if (c.estado === 'por_aprobar')
         hacer({ id: `caso-${c.id}`, titulo: 'Reclamación por enviar', texto: `${c.proveedor}${c.importe ? ` · ${euros(c.importe)}` : ''} · antes del ${diaTexto(c.plazo)}`, hora: 'hoy', tono: 'alerta', ir: { s: 'caso', id: c.id } });
+      else if (haRespondido(c))
+        hacer({ id: `respuesta-${c.id}`, titulo: `Ha respondido ${c.proveedor}`, texto: `A la reclamación${c.numero ? ` de ${c.numero}` : ''}: ${ofrecenTexto(c)}`, hora: esHoy(c.respuesta!.at!) ? hora(c.respuesta!.at!) : diaTexto(c.respuesta!.at!), tono: 'neutro', ir: { s: 'caso', id: c.id } });
   return out;
 }
 
@@ -470,6 +484,7 @@ export function resumenDe(d: Datos, u: Usuario, cola: EstadoCola): string {
     puedeRevisar(u, d.ajustes) && n(cuenta('dif-'), 'entrega con diferencias', 'entregas con diferencias'),
     n(cuenta('rotura-'), 'rotura por aprobar', 'roturas por aprobar'),
     n(cuenta('caso-'), 'reclamación por enviar', 'reclamaciones por enviar'),
+    n(cuenta('respuesta-'), 'respuesta de un proveedor', 'respuestas de proveedores'),
   ].filter((x): x is string => !!x);
   const llegan = d.esperadas.length ? ` Suelen venir hoy ${lista(d.esperadas.slice(0, 3).map((e) => e.proveedor))}.` : '';
   return `${partes.length ? `Tienes ${lista(partes)}.` : 'No hay nada pendiente.'}${llegan}`;

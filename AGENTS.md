@@ -20,7 +20,9 @@ introducing a styling layer.
   server write safe to repeat.
 - Amounts, deadlines and permissions belong in SQL or `reglas.ts`, never in a prompt.
 - Never edit a migration that has been deployed; add another one.
-- Vercel only serves the landing.
+- Vercel serves the landing and the page where suppliers answer a claim (`landing/responder/`,
+  `api/respuesta.ts`), never the app. Whoever opens that page has no account: it shows one claim and
+  nothing else of the chain, and what they answer is a proposal the office accepts or not.
 
 Run `npm run typecheck`, `npm run build` and `npm run test:rules` before pushing, and
 `npm run test:local` when touching `supabase/` or `src/real/`.

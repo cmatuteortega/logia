@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, AJUSTES, cifrasRespaldadas, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, impuestosValidos, LIMITES, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, AJUSTES, cifrasRespaldadas, conEnlace, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, importeAceptado, impuestosValidos, LIMITES, MARCA_ENLACE, redactarAviso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -113,4 +113,26 @@ test('Alba solo rellena de un lote o una fecha lo que la persona ha dicho', () =
   assert.equal(una(fecha, 'caduca el 5 de enero').caducidad, '2027-01-05');
   assert.equal(una(fecha, 'caduca el 5 de marzo').caducidad, null);
   assert.equal(una(fecha, 'caduca el 5 de enero', { enTienda: false, oficina: true }), undefined, 'the office has no shelves');
+});
+
+test('el enlace va antes de la despedida, una sola vez', () => {
+  const con = conEnlace('Hola:\n\nFalta algo.\n\nUn saludo,\nSuper');
+  assert.match(con, /Falta algo\.\n\nPodéis ver[^\n]*\n\[enlace de respuesta\]\n\nUn saludo,\nSuper$/);
+  assert.equal(conEnlace(con), con);
+  assert.ok(conEnlace('Otro texto').endsWith(MARCA_ENLACE));
+});
+
+test('lo que se acepta de una línea se redondea al céntimo', () => {
+  const linea = (importe) => ({ esperado: 10, contado: 8, danado: 1, importe });
+  assert.equal(importeAceptado(linea(10), 1), 3.33);
+  assert.equal(importeAceptado(linea(10), 3), 10);
+  assert.equal(importeAceptado(linea(0.15), 1.5), 0.08);
+  assert.equal(importeAceptado(linea(null), 1), null);
+});
+
+test('al insistir se dice qué se pedía y qué ofrecen', () => {
+  const c = { numero: 'A-1', cadena: 'Super', importe: 48, ofrecido: 36 };
+  assert.match(redactarAviso('insistir', c), /Pedíamos 48,00\s€ y aceptáis 36,00\s€\./);
+  assert.ok(!/36/.test(redactarAviso('recordar', c)));
+  assert.ok(!/€/.test(redactarAviso('insistir', { ...c, importe: 0, ofrecido: 0 })), 'no prices, no figures');
 });

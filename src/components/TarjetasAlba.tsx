@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cantidad, euros, medida, textoAccion } from '../../supabase/functions/_shared/reglas';
 import { cajasN, diasTexto, diaTexto, estadoEntrega, hora, esHoy, lineasN, lotesDe, porRevisar, signo, ultimaTexto } from '../datos/logica';
 import type { Accion, Datos, Tono, Turno } from '../datos/tipos';
-import { ESTADO_CASO } from '../screens/Reclamacion';
+import { estadoCaso } from '../screens/Reclamacion';
 import { ESTADO_ROTURA } from '../screens/Rotura';
 import {
   IconAlbaran, IconCaducidades, IconCantidades, IconCheck, IconChevronRight, IconEscanearBuscar, IconProducto, IconRecepcionar,
@@ -107,7 +107,7 @@ function vista(f: Ficha, d: Datos): Vista {
     case 'caso': {
       const c = d.casos.find((x) => x.id === f.id);
       if (!c) return { icono: IconReclamacion, ...nada };
-      const [estado, tono] = ESTADO_CASO[c.estado];
+      const [estado, tono] = estadoCaso(c);
       return { icono: IconReclamacion, titulo: c.proveedor, detalle: `${euros(c.importe)} · ${c.numero}`, estado, tono };
     }
     case 'tarea': {

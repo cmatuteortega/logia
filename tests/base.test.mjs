@@ -485,3 +485,131 @@ test('la landing solo puede añadir solicitudes, y nadie las lee desde fuera', a
   assert.deepEqual(data, [{ name: 'Prueba' }]);
   await admin.from('leads').delete().eq('email', email);
 });
+
+// ---- The supplier's answer --------------------------------------------------
+const huella = (codigo) => createHash('sha256').update(codigo).digest('hex');
+const pedir = async (codigo, respuesta) => {
+  const r = await fetch('http://127.0.0.1:9006/', { method: 'POST', body: JSON.stringify({ codigo, respuesta }) });
+  return { status: r.status, ...(await r.json()) };
+};
+/** A claim of two lines, 5 € and 3 boxes of 10 €, with its link. */
+async function reclamada({ enviar = true } = {}) {
+  const e = entrega({ lineas: [linea({ nombre: 'Uno', contado: 9, importe: 50 }), linea({ nombre: 'Tres', contado: 7, importe: 100 }), linea({ nombre: 'Bien' })] });
+  assert.equal((await guardar(a.marta, e)).error, null);
+  for (const i of [0, 1]) assert.equal((await revisar(a.marta, e, i, 'reclamada')).error, null);
+  const [c] = await caso(e.id);
+  await admin.rpc('guardar_borrador', { caso: c.id, leida: c.version, texto_asunto: 'A', texto_cuerpo: 'B', autor_texto: 'plantilla' });
+  const codigo = randomBytes(32).toString('base64url');
+  assert.equal((await a.ana.rpc('crear_enlace', { caso: c.id, resumen: huella(codigo) })).error, null);
+  if (enviar) assert.equal((await a.ana.rpc('mover_caso', { caso: c.id, a: 'enviada' })).error, null);
+  const lineas = (uno, tres) => [{ linea_id: e.lineas[0].id, aceptada: uno, motivo: 'No' }, { linea_id: e.lineas[1].id, aceptada: tres, motivo: 'No' }];
+  return { e, id: c.id, codigo, lineas, ver: async () => (await caso(e.id))[0], dar: (uno, tres, x) => pedir(codigo, { de: 'Pedro', como: 'factura', ref: 'R-1', lineas: lineas(uno, tres), ...x }) };
+}
+
+test('el proveedor ve su reclamación desde el enlace, y nada más', async () => {
+  const r = await reclamada();
+  const v = await pedir(r.codigo);
+  assert.equal(v.status, 200);
+  assert.deepEqual([v.estado, v.importe, v.lineas.length, v.lineas_albaran, v.respuesta], ['abierta', 35, 2, 3, null]);
+  assert.ok(!/\b(Marta|Ana|cadena_id|tienda_id|ruta)\b/.test(JSON.stringify(v)), 'no names and no ids of the chain');
+  assert.equal((await pedir('x'.repeat(43))).status, 404);
+  assert.equal((await pedir("' or 1=1")).status, 404);
+  assert.equal((await pedir(huella(r.codigo))).status, 404, 'the digest is not the link');
+  await admin.from('enlaces').update({ caduca_at: new Date(0).toISOString() }).eq('huella', huella(r.codigo));
+  assert.equal((await pedir(r.codigo)).status, 404, 'expired');
+});
+
+test('solo la oficina de la cadena abre y anula enlaces, y nadie responde por otro lado', async () => {
+  const r = await reclamada();
+  const p = { de: 'P', lineas: r.lineas(1, 3) };
+  const anon = createClient(URL, ANON, { auth: { persistSession: false } });
+  for (const q of [a.marta, b.ana, anon]) {
+    assert.ok((await q.rpc('crear_enlace', { caso: r.id, resumen: huella('otro') })).error);
+    assert.ok((await q.rpc('anular_enlaces', { caso: r.id })).error);
+    assert.ok((await q.rpc('aceptar_respuesta', { caso: r.id, vista: new Date().toISOString() })).error);
+  }
+  for (const q of [a.ana, anon]) {
+    assert.ok((await q.rpc('ver_enlace', { resumen: huella(r.codigo) })).error);
+    assert.ok((await q.rpc('responder_enlace', { resumen: huella(r.codigo), p })).error);
+    assert.ok((await q.rpc('caso_de_enlace', { resumen: huella(r.codigo) })).error);
+    assert.ok((await q.from('enlaces').select('*')).error);
+  }
+  assert.equal((await a.ana.rpc('anular_enlaces', { caso: r.id })).error, null);
+  assert.equal((await pedir(r.codigo)).status, 404);
+  assert.equal((await r.dar(1, 3)).status, 404);
+});
+
+test('una respuesta incompleta o imposible no se guarda', async () => {
+  const r = await reclamada();
+  for (const [uno, tres] of [[1, 4], [-1, 3], [null, 3], ['1', 3]]) assert.equal((await r.dar(uno, tres)).status, 400);
+  assert.equal((await r.dar(1, 3, { lineas: r.lineas(1, 3).slice(1) })).status, 400, 'a line is missing');
+  assert.equal((await r.dar(1, 3, { lineas: [...r.lineas(1, 3).slice(1), { linea_id: r.e.lineas[2].id, aceptada: 0, motivo: 'x' }] })).status, 400, 'a line nobody claims');
+  assert.equal((await r.dar(1, 2, { lineas: r.lineas(1, 2).map((l) => ({ ...l, motivo: ' ' })) })).status, 400, 'no reason');
+  assert.equal((await r.dar(1, 3, { de: ' ' })).status, 400);
+  assert.equal((await r.dar(1, 3, { fotos: [Buffer.from('<svg/>').toString('base64')] })).status, 400, 'not a photo');
+  assert.equal((await r.ver()).respuesta_at, null);
+});
+
+test('la oficina acepta lo que vio, y la reclamación queda por esa cantidad', async () => {
+  const r = await reclamada();
+  const v = await r.dar(1, 1);
+  assert.deepEqual([v.status, v.estado, v.respuesta.importe], [200, 'respondida', 15]);
+  const antes = (await r.ver()).respuesta_at;
+  assert.equal((await r.dar(0, 2)).respuesta.importe, 20, 'they can change it meanwhile');
+  assert.match((await a.ana.rpc('aceptar_respuesta', { caso: r.id, vista: antes })).error.message, /ha cambiado/);
+  assert.match((await a.ana.rpc('insistir_caso', { caso: r.id, vista: antes })).error.message, /ha cambiado/);
+  const { respuesta_at: vista } = await r.ver();
+  for (let i = 0; i < 2; i++) assert.equal((await a.ana.rpc('aceptar_respuesta', { caso: r.id, vista })).error, null, 'safe to repeat');
+  const c = await r.ver();
+  assert.deepEqual([c.estado, c.importe, c.reclamado, c.respuesta_ref], ['prometida', 20, 35, 'R-1']);
+  assert.equal((await r.dar(1, 3)).status, 409, 'settled');
+  const despues = await pedir(r.codigo);
+  assert.deepEqual([despues.estado, despues.importe, despues.pactado], ['aceptada', 35, 20]);
+  const { data } = await admin.from('hechos').select('tipo').eq('entidad_id', r.id).order('id');
+  assert.deepEqual(data.map((h) => h.tipo), ['caso_abierto', 'caso_redactado', 'enlace_creado', 'caso_enviada', 'caso_respondida', 'caso_respondida', 'caso_prometida']);
+  // Turned down later, it starts over from what was asked for.
+  for (const a_ of ['rechazada', 'por_aprobar']) assert.equal((await a.ana.rpc('mover_caso', { caso: r.id, a: a_ })).error, null);
+  const otra = await r.ver();
+  assert.deepEqual([otra.importe, otra.reclamado, otra.respuesta_at, otra.respuesta_importe, otra.caso_lineas[0].aceptada], [35, null, null, null, null]);
+  assert.equal((await pedir(r.codigo)).status, 404);
+});
+
+test('si no aceptan nada no hay qué aceptar; se insiste y responden otra vez', async () => {
+  const r = await reclamada();
+  await r.dar(0, 0);
+  const { respuesta_at: vista, respuesta_como } = await r.ver();
+  assert.equal(respuesta_como, null);
+  assert.match((await a.ana.rpc('aceptar_respuesta', { caso: r.id, vista })).error.message, /no aceptan/);
+  for (let i = 0; i < 2; i++) assert.equal((await a.ana.rpc('insistir_caso', { caso: r.id, vista })).error, null);
+  const v = await pedir(r.codigo);
+  assert.deepEqual([v.estado, v.insistida, v.lineas[0].motivo], ['abierta', true, 'No']);
+  assert.equal((await r.dar(1, 3)).estado, 'respondida');
+  assert.equal((await r.ver()).caso_lineas.find((l) => l.linea_id === r.e.lineas[1].id).motivo, '', 'nothing to explain when it is all accepted');
+});
+
+test('responder antes de que la oficina diga que lo envió la da por enviada', async () => {
+  const r = await reclamada({ enviar: false });
+  assert.equal((await r.dar(1, 3)).estado, 'respondida');
+  const c = await r.ver();
+  assert.equal(c.estado, 'enviada');
+  assert.ok(c.aprobada_por && c.enviada_at);
+  assert.equal((await a.ana.rpc('mover_caso', { caso: r.id, a: 'enviada', texto_cuerpo: 'x' })).error, null, 'and saying it later changes nothing');
+  assert.ok((await r.ver()).respuesta_at);
+});
+
+test('las fotos del proveedor no se duplican, tienen un tope y solo las ve la oficina', async () => {
+  const r = await reclamada();
+  const jpeg = () => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(50)]).toString('base64');
+  const fotos = [jpeg(), jpeg()];
+  await r.dar(1, 3, { fotos });
+  const v = await r.dar(1, 3, { fotos });
+  assert.equal(v.fotos.filter((f) => f.tipo === 'respuesta').length, 2);
+  assert.equal((await fetch(v.fotos.at(-1).url)).status, 200);
+  assert.equal((await r.dar(1, 3, { fotos: [jpeg(), jpeg(), jpeg(), jpeg()] })).status, 400, 'three at a time');
+  assert.equal((await r.dar(1, 3, { fotos: [jpeg(), jpeg(), jpeg()] })).status, 200);
+  assert.equal((await r.dar(1, 3, { fotos: [jpeg(), jpeg()] })).status, 400, 'six in all');
+  const ve = async (q) => (await q.from('fotos').select('ruta').eq('caso_id', r.id)).data.length;
+  assert.deepEqual([await ve(a.ana), await ve(a.marta), await ve(b.ana)], [5, 0, 0]);
+  const { data } = await a.ana.from('fotos').select('ruta').eq('caso_id', r.id).limit(1).single();
+  assert.equal((await a.ana.storage.from('fotos').download(data.ruta)).error, null);
+});

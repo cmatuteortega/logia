@@ -8,6 +8,7 @@ const APP = process.env.APP ?? 'http://localhost:4173';
 const CAPTURAS = process.env.CAPTURAS;
 const API = '**://127.0.0.1:54321/**';
 const FUNCIONES = { leer: 9001, agente: 9002, alba: 9003, tarjeta: 9004, equipo: 9005 };
+export const RESPUESTA = 'http://127.0.0.1:9006/';
 
 export const navegadores = [];
 export const navegador = async (videoFalso) => {
@@ -21,16 +22,17 @@ export const nav = await navegador();
 export const errores = [];
 
 /** Without a person it stays at the login screen. */
-export async function abrir({ persona, viewport = { width: 390, height: 844 }, en = nav }) {
+export async function abrir({ persona, viewport = { width: 390, height: 844 }, en = nav, url = APP }) {
   const ctx = await en.newContext({ viewport, permissions: ['camera', 'microphone'], deviceScaleFactor: 2 });
   // The functions run straight on Deno (see tests/correr.sh), outside the stack's container.
   for (const [fn, puerto] of Object.entries(FUNCIONES)) await ctx.route(`**/functions/v1/${fn}`, (r) => r.continue({ url: `http://127.0.0.1:${puerto}/` }));
+  await ctx.route('**/api/respuesta', (r) => r.continue({ url: RESPUESTA }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(9_000);
   page.on('pageerror', (e) => errores.push(e.message));
   const pedidas = [];
   page.on('request', (r) => pedidas.push(r.url()));
-  await page.goto(APP);
+  await page.goto(url);
   const corte = (r) => r.abort('internetdisconnected');
   const t = {
     page,

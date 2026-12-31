@@ -35,7 +35,7 @@ const FECHAS = { desde: T('Primer día, AAAA-MM-DD'), hasta: T('Último día inc
 type Linea = { id: string; nombre: string; esperado: number; contado: number | null; danado: number; revisado: number | null; danado_revisado: number | null; revision: string | null; producto_id: string | null };
 type Entrega = { id: string; tienda_id: string; proveedor: string; numero: string; estado: string; iniciada_at: string; lineas: Linea[] };
 type Rotura = { id: string; tienda_id: string; producto_id: string | null; nombre: string; motivo: string; cajas: number; origen: string; estado: string; ocurrida_at: string };
-type Caso = { id: string; tienda_id: string; estado: string; importe: number; plazo: string; abono: string; entregas: { proveedor: string; numero: string } };
+type Caso = { id: string; tienda_id: string; estado: string; importe: number; plazo: string; abono: string; respuesta_at: string | null; respuesta_importe: number | null; entregas: { proveedor: string; numero: string } };
 type Abierta = { linea_id: string; entrega_id: string; tienda_id: string; proveedor: string; numero: string; iniciada_at: string; nombre: string; esperado: number; contado: number; danado: number; total: number };
 type Lote = {
   tienda_id: string; linea_id: string | null; lote_id: string | null; producto_id: string | null; nombre: string; lote: string; caducidad: string;
@@ -122,7 +122,7 @@ export async function herramientas(db: Db, u: Perfil) {
     return tienda ? q.eq('tienda_id', tienda) : q;
   };
   const casosDe = (estados: string[], tienda?: string) => {
-    let q = db.from('casos').select('id, tienda_id, estado, importe, plazo, abono, entregas(proveedor, numero)').in('estado', estados);
+    let q = db.from('casos').select('id, tienda_id, estado, importe, plazo, abono, respuesta_at, respuesta_importe, entregas(proveedor, numero)').in('estado', estados);
     if (tienda) q = q.eq('tienda_id', tienda);
     return leer<Caso[]>(q.order('plazo').limit(MAX_FILAS));
   };
@@ -137,9 +137,10 @@ export async function herramientas(db: Db, u: Perfil) {
     `${e.estado === 'cerrada' ? `${e.lineas.length} productos, ${e.lineas.filter(conIncidencia).length} con incidencia` : SIN_CERRAR}${nombreTienda(e.tienda_id)}`;
   const diceRotura = (r: Rotura) =>
     `[${ficha('rotura', r.id, `Rotura de ${r.nombre}`)}] ${r.nombre}: ${cantidad(r.cajas)} cajas, ${r.motivo}, imputada a ${IMPUTA[r.origen]}, ${r.estado}, ${fecha(r.ocurrida_at)}${nombreTienda(r.tienda_id)}`;
+  const respondida = (c: Caso) => c.estado === 'enviada' && !!c.respuesta_at;
   const diceCaso = (c: Caso) =>
     `[${ficha('caso', c.id, `Reclamación a ${c.entregas.proveedor}`)}] ${c.entregas.proveedor} ${c.entregas.numero}: ${euros(c.importe)}, ${c.estado.replace('_', ' ')}` +
-    `${['por_redactar', 'por_aprobar'].includes(c.estado) ? `, enviar antes del ${fecha(c.plazo)}` : ''}${c.abono ? `, abono ${c.abono}` : ''}${nombreTienda(c.tienda_id)}`;
+    `${['por_redactar', 'por_aprobar'].includes(c.estado) ? `, enviar antes del ${fecha(c.plazo)}` : ''}${c.abono ? `, abono ${c.abono}` : ''}${respondida(c) ? `, el proveedor ha respondido y acepta ${euros(c.respuesta_importe ?? 0)}: falta decidir si se da por bueno` : ''}${nombreTienda(c.tienda_id)}`;
   const diceProducto = (p: Hallado) =>
     `${fichaProducto(p.id, p.nombre, p.ean ?? '')}${p.nombre}${p.formato ? ` (${p.formato})` : ''}: ` +
     `${p.visto_at ? `${medida(p.visto!, p.visto_en ?? 'cajas')} ${p.recontado ? 'según el último recuento' : 'en su última entrega'}, ${fecha(p.visto_at)}${nombreTienda(p.tienda_id)}` : 'nadie ha anotado cuántas hay'}` +
@@ -159,12 +160,13 @@ export async function herramientas(db: Db, u: Perfil) {
           const q = db.from('tareas').select('id, linea_id, lote_id, tienda_id, producto, motivo').eq('dia', hoy()).eq('estado', 'pendiente');
           return leer<{ id: string; linea_id: string | null; lote_id: string | null; tienda_id: string; producto: string; motivo: string }[]>(tienda ? q.eq('tienda_id', tienda) : q);
         };
-        const [abiertas, difs, tareas, roturas, casos, esperadas, relevos, alguna] = await Promise.all([
+        const [abiertas, difs, tareas, roturas, casos, enviadas, esperadas, relevos, alguna] = await Promise.all([
           abiertasDe(),
           diferenciasDe(tienda),
           tareasDe(),
           leer<Rotura[]>(roturasDe(tienda).eq('estado', 'pendiente').order('ocurrida_at', { ascending: false }).limit(MAX_FILAS)),
           u.oficina ? casosDe(['por_aprobar'], tienda) : [],
+          u.oficina ? casosDe(['enviada'], tienda) : [],
           enTienda ? leer<{ proveedor: string; hora: string }[]>(db.rpc('entregas_esperadas')) : [],
           enTienda ? leer<{ texto: string; ocurrido_at: string }[]>(db.from('relevos').select('texto, ocurrido_at').is('visto_por', null).order('ocurrido_at', { ascending: false }).limit(5)) : [],
           leer<unknown[]>(db.from('entregas').select('id').limit(1)),
@@ -179,6 +181,7 @@ export async function herramientas(db: Db, u: Perfil) {
           `ROTURAS ESPERANDO APROBACIÓN: ${total(roturas)}`,
           ...(u.oficina ? lista(roturas, diceRotura, 5) : []),
           ...(u.oficina ? [`RECLAMACIONES LISTAS PARA ENVIAR: ${total(casos)}`, ...lista(casos, diceCaso, 5)] : []),
+          ...(enviadas.some(respondida) ? ['RECLAMACIONES CON RESPUESTA DEL PROVEEDOR POR DECIDIR:', ...lista(enviadas.filter(respondida), diceCaso, 5)] : []),
           ...(enTienda ? [`PROVEEDORES QUE SUELEN VENIR HOY Y NO HAN LLEGADO: ${esperadas.length}`, ...lista(esperadas, (e) => `${e.proveedor}, sobre las ${e.hora}`)] : []),
           ...(alguna.length ? [] : ['TODAVÍA NO SE HA REGISTRADO NINGUNA ENTREGA: se empieza recepcionando la primera.']),
         ];

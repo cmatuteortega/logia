@@ -2,6 +2,7 @@
 // dated around today. Only the demo may import this file.
 import { AJUSTES, type Fallo, type LineaLeida } from '../../supabase/functions/_shared/reglas';
 import type { AlbaranLeido, Base, Entrega, FilaPanel, Linea, ProductoBase, Persona, Resultado, Rotura, Usuario } from '../datos/tipos';
+import type { CasoGuardado } from './useFuenteDemo';
 
 const cuando = (dias: number, hhmm: string) => {
   const d = new Date();
@@ -120,8 +121,12 @@ export const BASE: Base = {
 export const EQUIPO: Persona[] = EMPLEADOS.map((e) => ({ id: e.id, nombre: e.nombre, oficina: e.oficina, encargado: false, tienda_id: e.tienda_id, tarjeta_desde: e.oficina ? null : cuando(-90, '09:00') }));
 
 /** Claims already on their way when the demo starts. */
-export const CASOS_INICIALES: Record<string, { estado: 'enviada' | 'cobrada'; abono: string }> = {
-  'r-02': { estado: 'enviada', abono: '' },
+export const CASOS_INICIALES: Record<string, CasoGuardado> = {
+  'r-02': {
+    estado: 'enviada', enviada_at: cuando(-6, '10:30'),
+    respuesta: { at: cuando(-1, '17:05'), de: 'Administración de Frutas Beltrán', como: 'rectificativa', ref: '', fotos: [] },
+    dicho: { 'l-021': { aceptada: 1, motivo: 'Salió completo de nuestro almacén' } },
+  },
   'r-37': { estado: 'cobrada', abono: 'F-2026/0918' },
 };
 export const CORREOS: Record<string, string> = { 'Hortalizas del Sur': 'pedidos@example.com', 'Frutas Beltrán': 'ventas@example.com' };

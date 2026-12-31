@@ -191,6 +191,43 @@ export function redactarReclamacion(c: DatosCaso, entrada?: string): { asunto: s
   return { asunto: `Incidencia en la entrega · ${albaran}`, cuerpo };
 }
 
+/** Boxes a line claims: the missing and the damaged. Same as `reclamadas` in the database. */
+export const reclamadas = (l: Pick<LineaCaso, 'esperado' | 'contado' | 'danado'>) => Math.max(0, l.esperado - l.contado) + l.danado;
+
+/** What accepting `n` boxes of a line comes to. Same as `importe_aceptado` in the database. */
+export const importeAceptado = (l: Pick<LineaCaso, 'esperado' | 'contado' | 'danado' | 'importe'>, n: number): number | null =>
+  // The nudge keeps half a cent from falling the wrong way in binary.
+  l.importe === null ? null : Math.round((l.importe * n * 100) / reclamadas(l) + 1e-6) / 100;
+
+/** Where the link goes in the text. The link opens the claim by itself, so it is only put in when the
+ *  mail is opened and what gets saved keeps this in its place. */
+export const MARCA_ENLACE = '[enlace de respuesta]';
+
+/** Adds the way to answer to a claim, before the goodbye. */
+export function conEnlace(cuerpo: string): string {
+  if (cuerpo.includes(MARCA_ENLACE)) return cuerpo;
+  const parrafo = `Podéis ver las fotos y responder línea a línea aquí, sin crear ninguna cuenta:\n${MARCA_ENLACE}`;
+  const i = cuerpo.lastIndexOf('\n\nUn saludo');
+  return i < 0 ? `${cuerpo}\n\n${parrafo}` : `${cuerpo.slice(0, i)}\n\n${parrafo}${cuerpo.slice(i)}`;
+}
+
+/** The short mail after the claim: nobody has answered, or the answer is not enough. */
+export function redactarAviso(tipo: 'recordar' | 'insistir', c: { numero: string; cadena: string; importe: number; ofrecido: number | null }): string {
+  const albaran = c.numero ? `del albarán ${c.numero}` : 'de vuestra entrega';
+  return [
+    'Hola:',
+    tipo === 'recordar'
+      ? `Seguimos esperando vuestra respuesta a la incidencia ${albaran}${c.importe > 0 ? `, de ${euros(c.importe)}` : ''}.`
+      : `Hemos visto vuestra respuesta a la incidencia ${albaran}${c.importe > 0 && c.ofrecido !== null ? `. Pedíamos ${euros(c.importe)} y aceptáis ${euros(c.ofrecido)}` : ''}. No estamos de acuerdo y os pedimos que la reviséis.`,
+    `Podéis hacerlo aquí:\n${MARCA_ENLACE}`,
+    `Un saludo,\n${c.cadena}`,
+  ].join('\n\n');
+}
+
+/** Why a supplier does not accept everything. Anything else is written by hand. */
+export const MOTIVOS_RESPUESTA = ['Salió completo de nuestro almacén', 'No se aprecia el daño en la foto', 'El daño es del transporte', 'Ya está abonado'];
+export const COMO_ABONA = { rectificativa: 'una rectificativa', factura: 'la próxima factura' } as const;
+
 /** The model's paragraph is used only if it is short and has no figures of its own. */
 export const entradaValida = (t: string) => t.length > 20 && t.length < 400 && !/\d|€|http|@/.test(t);
 

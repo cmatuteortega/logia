@@ -206,18 +206,66 @@ await recorrido(async () => {
   assert.match(cuerpo, /Aguacate Hass: faltan 2 de 10 y 2 dañadas \(48,00\s€\)/);
   await o.page.getByLabel('Correo del proveedor').fill('proveedor@example.com');
   await o.captura('12-reclamacion');
+  // What the mail app would get.
+  const correos = [];
+  const cdp = await o.page.context().newCDPSession(o.page);
+  await cdp.send('Page.enable');
+  cdp.on('Page.frameRequestedNavigation', (e) => e.url.startsWith('mailto:') && correos.push(decodeURIComponent(e.url)));
   await o.boton('Aprobar y abrir correo');
+  await hasta(() => correos.length, 'el correo');
+  const enlace = correos[0].match(/https?:\S+\/responder#[\w-]{43}/)[0];
   await o.boton('Ya la he enviado');
   await o.ver('Reclamación enviada');
-  const enlaces = (await o.page.getByLabel('Mensaje').inputValue()).match(/https?:\S+token=\S+/g);
-  assert.equal(enlaces.length, 2, 'the note and the damage, not the label');
-  assert.equal((await fetch(enlaces[0])).status, 200, 'the supplier can open the photo');
-  await o.boton('Lo prometen');
+  assert.ok(!(await o.page.getByLabel('Mensaje').inputValue()).includes('/responder#'), 'the link opens the claim: it is not kept');
+  await o.ver('Esperando su respuesta');
+
+  // ---- The supplier, from the link -----------------------------------------
+  const p = await abrir({ url: enlace });
+  await p.ver('ha encontrado diferencias en vuestra entrega');
+  await p.ver('Faltan 2 de 10 y 2 dañadas');
+  const cargadas = () => p.page.evaluate(() => [...document.querySelectorAll('a > img')].map((i) => i.complete && i.naturalWidth > 0));
+  await hasta(async () => (await cargadas()).join() === 'true,true', 'el albarán y el daño, sin la etiqueta');
+  await p.captura('13-proveedor');
+  await p.boton('Línea a línea');
+  assert.ok(await p.page.getByRole('button', { name: 'Falta una línea' }).isDisabled());
+  await p.page.getByRole('button', { name: 'Una parte' }).or(p.page.getByRole('radio', { name: 'Una parte' })).first().click();
+  await p.page.getByLabel(/^Cajas que aceptáis/).first().fill('3');
+  await p.boton(/^Motivo sobre/);
+  await p.page.getByText('No se aprecia el daño en la foto').last().click();
+  await p.page.locator('input[type=file]').setInputFiles({ name: 'muelle.png', mimeType: 'image/png', buffer: await p.page.screenshot() });
+  await p.page.getByAltText('Foto para enviar').waitFor();
+  await p.captura('14-proveedor-lineas');
+  await p.boton('Continuar');
+  await p.ver('Aceptáis 3 cajas de 4');
+  assert.ok(await p.page.getByRole('button', { name: 'Enviar respuesta' }).isDisabled(), 'somebody has to sign it');
+  await p.page.getByLabel('Número de factura, si ya lo tenéis').fill('R-77');
+  await p.page.getByLabel('Quién responde').fill('Administración');
+  await p.captura('15-proveedor-enviar');
+  await p.boton('Enviar respuesta');
+  await p.ver('Respuesta enviada');
+  await p.captura('16-proveedor-enviada');
+  await p.page.reload();
+  await p.ver('Ya habéis respondido');
+
+  await o.page.reload();
+  await o.ver('Ha respondido Huertas del Tajo');
+  await reclamacion();
+  await o.ver('«No se aprecia el daño en la foto»');
+  await o.page.getByAltText('Foto del proveedor').waitFor();
+  await o.captura('17-respuesta');
+  await o.boton(/^Aceptar 36,00/);
   await o.ver('aún no cuenta como cobrado');
+  await o.ver('Se reclamaron 48,00');
+  assert.equal(await o.page.getByLabel('Factura donde aparece el abono').inputValue(), 'R-77');
+  await p.page.reload();
+  await p.ver('ha aceptado vuestra respuesta');
+  assert.equal(await p.page.getByRole('button', { name: /respuesta|Responder/ }).count(), 0, 'settled: nothing left to change');
+  await p.page.goto(enlace.replace(/#.*/, `#${'x'.repeat(43)}`));
+  await p.ver('Este enlace ya no sirve');
   await o.page.getByLabel('Factura donde aparece el abono').fill('F-2026/118');
   await o.boton('Abono visto');
   await o.ver('Abonado en F-2026/118');
-  paso('no se reclama hasta confirmar la diferencia; la oficina envía, espera y cobra');
+  paso('no se reclama hasta confirmar la diferencia; el proveedor responde desde el enlace; la oficina acepta y cobra');
 
   // ---- Breakages -----------------------------------------------------------
   await t.page.reload();

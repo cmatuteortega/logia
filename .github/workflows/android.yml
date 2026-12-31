@@ -29,6 +29,8 @@ jobs:
           # Public values of the Supabase project. Without them the APK only offers the demo.
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # Optional: where suppliers answer claims, if it is not the site in production.
+          VITE_WEB_URL: ${{ vars.VITE_WEB_URL }}
       - run: npx cap sync android
       - name: Build and sign
         working-directory: android

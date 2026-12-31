@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
 import { conPaginas } from '../datos/lectura';
 import { derivar } from '../datos/logica';
-import { huellaDe } from '../datos/tarjeta';
+import { crearCodigo, huellaDe } from '../datos/tarjeta';
 import type { Base, FotoRef, Persona, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, esperaA, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
@@ -11,7 +11,11 @@ import { db, leer, preguntarAlba, resumirAlba } from './supabase';
 import { useRecordatorios } from './recordatorios';
 import { arrancar, avisarAgente, pronto, reintentar, sincronizar } from './sync';
 
+/** Where suppliers answer: the site Vercel serves (`landing/`). */
+const WEB = (import.meta.env.VITE_WEB_URL || 'https://logia-gilt.vercel.app').replace(/\/$/, '');
+
 type Movil = { base: Base; entregas: EntregaLocal[]; ops: OperacionLocal[]; pendientes: number; bloqueados: number; rechazados: Rechazado[] };
+const SIN_RESPUESTA = { enviada_at: null, respuesta: null, insistida_at: null, reclamado: null };
 const NADA: Movil = { base: VACIA, entregas: [], ops: [], pendientes: 0, bloqueados: 0, rechazados: [] };
 
 const titulo = ({ rpc, args: a }: OperacionLocal) =>
@@ -39,7 +43,7 @@ async function leerMovil(u: string): Promise<Movil> {
   ];
   return {
     // A copy from an older version lacks what came later.
-    base: { ...VACIA, ...copia?.base, ajustes: { ...VACIA.ajustes, ...copia?.base.ajustes } },
+    base: { ...VACIA, ...copia?.base, ajustes: { ...VACIA.ajustes, ...copia?.base.ajustes }, casos: (copia?.base.casos ?? []).map((c) => ({ ...SIN_RESPUESTA, ...c })) },
     entregas,
     // What the server refused did not happen, so it is not shown as done.
     ops: operaciones.filter((o) => !o.error).sort((a, b) => a.creada_at.localeCompare(b.creada_at)),
@@ -197,12 +201,15 @@ export function useFuenteReal(usuario: Usuario): Fuente {
       nuevaTarjeta: async (persona, codigo) => llamar('nueva_tarjeta', { persona, resumen: await huellaDe(codigo) }),
       cambiarRol: (persona, encargado) => llamar('cambiar_rol', { persona, a: encargado ? 'encargado' : 'tienda' }),
       darBaja: (id) => equipo({ accion: 'baja', id }),
-      async enlaces(fotos, dias) {
-        const { data } = await db.storage.from('fotos').createSignedUrls(fotos.map((f) => f.ruta), dias * 86_400);
-        const urls = (data ?? []).flatMap((d) => d.signedUrl || []);
-        if (urls.length < fotos.length) throw new Error('faltan fotos');
-        return urls;
+      async enlaceRespuesta(c) {
+        const codigo = crearCodigo();
+        const { error } = await db.rpc('crear_enlace', { caso: c.id, resumen: await huellaDe(codigo) });
+        if (error) throw new Error(error.message);
+        // After the #, so it never reaches the logs of the server that gives the page.
+        return `${WEB}/responder#${codigo}`;
       },
+      resolverRespuesta: (c, aceptar) => llamar(aceptar ? 'aceptar_respuesta' : 'insistir_caso', { caso: c.id, vista: c.respuesta!.at }),
+      anularEnlaces: (c) => llamar('anular_enlaces', { caso: c.id }),
       preguntar: preguntarAlba,
       resumir: resumirAlba,
       charlas: {

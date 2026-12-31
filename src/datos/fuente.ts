@@ -72,7 +72,12 @@ export type Fuente = {
   nuevaTarjeta(persona: string, codigo: string): Promise<void>;
   darBaja(persona: string): Promise<void>;
 
-  enlaces(fotos: FotoRef[], dias: number): Promise<string[]>;
+  /** A new link for the supplier to answer this claim. */
+  enlaceRespuesta(c: Caso): Promise<string>;
+  /** Takes what the supplier offers, or asks them to look at it again. */
+  resolverRespuesta(c: Caso, aceptar: boolean): Promise<void>;
+  /** The links sent so far stop working. */
+  anularEnlaces(c: Caso): Promise<void>;
   /** `resumen`: what is left of the turns that no longer fit in `antes`. */
   preguntar(pregunta: string, antes: Turno[], resumen: string, foto?: Blob): Promise<Turno>;
   /** Adds these turns to the summary. Empty when there is nothing to sum up with. */

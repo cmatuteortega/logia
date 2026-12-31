@@ -21,7 +21,7 @@ export type Usuario = {
 
 export type FotoRef = {
   id: string;
-  tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'rotura' | 'ficha';
+  tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'rotura' | 'ficha' | 'respuesta';
   ruta: string;
   linea_id: string | null;
   /** Only pages of a note, and only on the phone that took them: null once a newer photo replaces it. */
@@ -163,7 +163,26 @@ export type Caso = {
   tienda: string;
   proveedor_id: string | null;
   correo: string;
-  lineas: (LineaCaso & { linea_id: string })[];
+  /** `aceptada`: boxes the supplier accepts. Null until they answer. */
+  lineas: (LineaCaso & { linea_id: string; aceptada?: number | null; motivo?: string })[];
+  fotos: FotoRef[];
+  enviada_at: string | null;
+  /** What the supplier said from the link. It decides nothing until the office takes it. */
+  respuesta: RespuestaCaso | null;
+  /** The office asked them to look at it again and they have not answered yet. */
+  insistida_at: string | null;
+  /** What was asked for at first, when the office took less. */
+  reclamado: number | null;
+};
+
+export type RespuestaCaso = {
+  /** Null once the office has turned it down. */
+  at: string | null;
+  de: string;
+  como: 'rectificativa' | 'factura' | null;
+  ref: string;
+  importe: number;
+  /** The supplier's own. */
   fotos: FotoRef[];
 };
 

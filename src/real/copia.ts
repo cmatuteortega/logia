@@ -1,7 +1,7 @@
 // Local copy of what the server knows. Deliveries, products, breakages and counts are brought
 // by their last change, so a refresh costs little; the rest is short and comes whole.
 import { AJUSTES } from '../../supabase/functions/_shared/reglas';
-import type { Ajustes, Base, Caso, Entrega, Esperada, FilaPanel, FotoRef, Linea, Lote, ProductoBase, Recuento, Relevo, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
+import type { Ajustes, Base, Caso, Entrega, Esperada, FilaPanel, FotoRef, Linea, Lote, ProductoBase, Recuento, Relevo, RespuestaCaso, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
 import { guardar, una } from './almacen';
 import { db } from './supabase';
 
@@ -67,13 +67,19 @@ const aProducto = (f: unknown): ProductoBase => {
   return { id: p.id, nombre: p.nombre, formato: p.formato, eans: p.producto_eans.map((x) => x.ean), foto: p.fotos[0] ?? null };
 };
 
-type FilaCaso = Omit<Caso, 'proveedor' | 'numero' | 'tienda' | 'proveedor_id' | 'correo' | 'lineas' | 'fotos'> & {
+type FilaCaso = Omit<Caso, 'proveedor' | 'numero' | 'tienda' | 'proveedor_id' | 'correo' | 'lineas' | 'fotos' | 'respuesta'> & {
+  respuesta_at: string | null;
+  respuesta_de: string;
+  respuesta_como: RespuestaCaso['como'];
+  respuesta_ref: string;
+  respuesta_importe: number | null;
+  fotos: FotoRef[];
   caso_lineas: Caso['lineas'];
   entregas: { proveedor: string; numero: string; fotos: FotoRef[] };
   tiendas: { nombre: string };
   proveedores: { id: string; email: string | null } | null;
 };
-const aCaso = ({ caso_lineas, entregas, tiendas, proveedores, ...c }: FilaCaso): Caso => ({
+const aCaso = ({ caso_lineas, entregas, tiendas, proveedores, fotos, respuesta_at, respuesta_de, respuesta_como, respuesta_ref, respuesta_importe, ...c }: FilaCaso): Caso => ({
   ...c,
   proveedor: entregas.proveedor,
   numero: entregas.numero,
@@ -83,6 +89,7 @@ const aCaso = ({ caso_lineas, entregas, tiendas, proveedores, ...c }: FilaCaso):
   lineas: caso_lineas,
   // Only the evidence of what is claimed, plus the note itself.
   fotos: entregas.fotos.filter((f) => f.tipo === 'albaran' || (f.tipo === 'incidencia' && caso_lineas.some((l) => l.linea_id === f.linea_id))),
+  respuesta: respuesta_importe === null ? null : { at: respuesta_at, de: respuesta_de, como: respuesta_como, ref: respuesta_ref, importe: respuesta_importe, fotos },
 });
 
 export async function refrescar(u: Usuario): Promise<void> {
@@ -106,7 +113,8 @@ export async function refrescar(u: Usuario): Promise<void> {
     cambios('relevos', cursores.relevos),
     u.tienda_id ? todo<Esperada[]>(db.rpc('entregas_esperadas')) : (nada as Promise<Esperada[]>),
     u.oficina
-      ? todo<FilaCaso[]>(db.from('casos').select(`id, entrega_id, estado, importe, sin_precio, plazo, asunto, cuerpo, abono, caso_lineas(linea_id, nombre, unidad, esperado, contado, danado, importe),
+      ? todo<FilaCaso[]>(db.from('casos').select(`id, entrega_id, estado, importe, sin_precio, plazo, asunto, cuerpo, abono, enviada_at, insistida_at, reclamado,
+          respuesta_at, respuesta_de, respuesta_como, respuesta_ref, respuesta_importe, ${FOTOS}, caso_lineas(linea_id, nombre, unidad, esperado, contado, danado, importe, aceptada, motivo),
           entregas(proveedor, numero, ${FOTOS}), tiendas(nombre), proveedores(id, email)`).order('plazo', { ascending: false }).limit(200))
       : (nada as Promise<FilaCaso[]>),
     u.oficina

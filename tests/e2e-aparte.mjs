@@ -190,6 +190,13 @@ await recorrido(async () => {
   await d.boton(/^Reclamaciones/);
   await d.ver('Por cobrar');
   await d.captura('22-demo-reclamaciones');
+  await d.boton(/^Frutas Beltrán/);
+  await d.ver('«Salió completo de nuestro almacén»');
+  await d.captura('22-demo-respuesta');
+  await d.boton('Insistir');
+  await d.ver('Les has pedido que lo revisen');
+  await d.atras();
+  await d.ver('Esperando');
   await d.atras();
   await d.page.getByLabel('Pregunta al asistente').fill('roturas');
   await d.boton('Enviar');

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { accionesValidas, cantidad, costeCaja, medida, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
+import { accionesValidas, cantidad, costeCaja, importeAceptado, medida, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
 import { caducidades, CASOS_ABIERTOS, contadoDe, danadoDe, derivar, diasTexto, diferencias, estadoRotura, IMPUTA, porRevisar, signo } from '../datos/logica';
 import type { Charla } from '../datos/charlas';
@@ -7,7 +7,12 @@ import type { Ajustes, Caso, Control, Datos, Entrega, Operacion, Turno, Usuario 
 import { conLectura, conPaginas } from '../datos/lectura';
 import { ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, TIENDA } from './ejemplo';
 
-type CasoGuardado = Partial<Pick<Caso, 'estado' | 'asunto' | 'cuerpo' | 'abono'>>;
+export type CasoGuardado = Partial<Pick<Caso, 'estado' | 'asunto' | 'cuerpo' | 'abono' | 'importe' | 'enviada_at' | 'insistida_at' | 'reclamado'>> & {
+  /** Without the amount, which comes from the lines. */
+  respuesta?: Omit<NonNullable<Caso['respuesta']>, 'importe'> | null;
+  /** Boxes accepted and why not the rest, by line. */
+  dicho?: Record<string, { aceptada: number; motivo: string }>;
+};
 
 const mas = (iso: string, dias: number) => new Date(Date.parse(iso) + dias * 86_400_000).toISOString().slice(0, 10);
 const pausa = () => new Promise((r) => setTimeout(r, 900));
@@ -17,17 +22,20 @@ function casosDe(d: Datos, guardados: Record<string, CasoGuardado>, correos: Rec
   return d.entregas
     .filter((e) => e.estado === 'cerrada')
     .flatMap((e): Caso[] => {
+      const { dicho, respuesta, ...guardado } = guardados[e.id] ?? {};
       const lineas = e.lineas
         .map((l) => ({ linea_id: l.id, nombre: l.nombre, unidad: l.unidad, esperado: l.esperado, contado: contadoDe(l) ?? l.esperado, danado: danadoDe(l), coste: costeCaja(l) }))
         .filter((l) => l.contado < l.esperado || l.danado > 0)
-        .map(({ coste, ...l }) => ({ ...l, importe: coste === null ? null : Math.round((Math.max(0, l.esperado - l.contado) + l.danado) * coste * 100) / 100 }));
+        .map(({ coste, ...l }) => ({ ...l, importe: coste === null ? null : Math.round((Math.max(0, l.esperado - l.contado) + l.danado) * coste * 100) / 100, ...dicho?.[l.linea_id] }));
       if (!lineas.length) return [];
       const importe = lineas.reduce((t, l) => t + (l.importe ?? 0), 0);
       const texto = redactarReclamacion({ proveedor: e.proveedor, numero: e.numero, fecha: e.fecha, tienda: u.tienda, cadena: u.cadena, importe, lineas });
       return [{
         id: e.id, entrega_id: e.id, estado: 'por_aprobar', importe, sin_precio: lineas.filter((l) => l.importe === null).length,
         plazo: mas(e.cerrada_at!, d.ajustes.reclamar_dias), ...texto, abono: '', proveedor: e.proveedor, numero: e.numero, tienda: u.tienda, proveedor_id: e.proveedor,
-        correo: correos[e.proveedor] ?? '', lineas, fotos: e.fotos.filter((f) => f.tipo !== 'etiqueta'), ...guardados[e.id],
+        correo: correos[e.proveedor] ?? '', lineas, fotos: e.fotos.filter((f) => f.tipo !== 'etiqueta'), enviada_at: null, insistida_at: null, reclamado: null,
+        respuesta: respuesta ? { ...respuesta, importe: lineas.reduce((t, l) => t + (importeAceptado(l, dicho?.[l.linea_id]?.aceptada ?? 0) ?? 0), 0) } : null,
+        ...guardado,
       }];
     });
 }
@@ -169,8 +177,18 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     moverCaso: async (c, a, x = {}) =>
       setCasos((g) => ({
         ...g,
-        [c.id]: { estado: a, asunto: x.texto_asunto ?? c.asunto, cuerpo: x.texto_cuerpo ?? c.cuerpo, abono: x.ref_abono ?? c.abono },
+        [c.id]: { ...g[c.id], estado: a, enviada_at: a === 'enviada' ? new Date().toISOString() : c.enviada_at, asunto: x.texto_asunto ?? c.asunto, cuerpo: x.texto_cuerpo ?? c.cuerpo, abono: x.ref_abono ?? c.abono,
+          ...(a === 'por_aprobar' && { respuesta: null, dicho: undefined, insistida_at: null, reclamado: null, importe: c.reclamado ?? c.importe }) },
       })),
+    enlaceRespuesta: async () => 'https://example.com/responder',
+    resolverRespuesta: async (c, aceptar) =>
+      setCasos((g) => ({
+        ...g,
+        [c.id]: aceptar
+          ? { ...g[c.id], estado: 'prometida', reclamado: c.importe, importe: c.respuesta!.importe }
+          : { ...g[c.id], respuesta: g[c.id].respuesta && { ...g[c.id].respuesta!, at: null }, insistida_at: new Date().toISOString() },
+      })),
+    anularEnlaces: async () => {},
     guardarCorreo: async (proveedor, correo) => setCorreos((m) => ({ ...m, [proveedor]: correo })),
     guardarAjustes: async (c) => setAjustes((a) => ({ ...a, ...c })),
     verProveedores: async () =>
@@ -180,7 +198,6 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     nuevaTarjeta: async (id) => setEquipo((es) => es.map((e) => (e.id === id ? { ...e, tarjeta_desde: new Date().toISOString() } : e))),
     cambiarRol: async (id, encargado) => setEquipo((es) => es.map((e) => (e.id === id ? { ...e, encargado } : e))),
     darBaja: async (id) => setEquipo((es) => es.filter((e) => e.id !== id)),
-    enlaces: async () => [],
     preguntar: async (q, _antes, _resumen, foto) => {
       await pausa();
       if (!foto) return responder(q, datos, usuario);

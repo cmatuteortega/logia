@@ -6,7 +6,7 @@ them and says why. Once somebody confirms what was missing or damaged, the offic
 claim the agent has written, and it stays open until the credit note shows up.
 
 React 18 + Vite + TypeScript, wrapped with Capacitor. Everything behind the app runs on
-Supabase. Vercel only hosts the marketing landing.
+Supabase. Vercel hosts the marketing landing and the page where suppliers answer a claim.
 
 ## How it fits together
 
@@ -24,6 +24,7 @@ Supabase. Vercel only hosts the marketing landing.
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
 | Landing and its form | `landing/`, `api/leads.ts` (Vercel) |
+| Supplier's answer to a claim | `landing/responder/`, `api/respuesta.ts` (Vercel), `supabase/functions/respuesta` |
 
 - **Nothing is lost offline.** Photos, counts and notes are written to IndexedDB first and
   uploaded later (`src/real/sync.ts`). Every upload can be repeated without duplicating.
@@ -144,6 +145,20 @@ Vercel the service role key.
 Each request is also emailed when `RESEND_API_KEY` and `LEADS_EMAIL` are set in Vercel. It is sent
 from `onboarding@resend.dev`, which only delivers to the address of the Resend account; any other
 recipient needs a verified domain. If the email fails, the request is still in the table.
+
+## Supplier's answer
+
+The email of a claim carries a link to `/responder` on the same site. The supplier sees the lines and
+the photos, accepts all, part or none of each line, and says how they will credit it, without an
+account. The office then accepts that amount, which closes the discussion and keeps what was asked for
+at first, or insists. Nothing the supplier sends moves a claim by itself.
+
+- The link is 32 random bytes after the `#`, so it never reaches the server's logs, and the database
+  only keeps its digest. It lasts 30 days, and *Anular los enlaces enviados* closes the ones sent.
+- `api/respuesta.ts` passes the request to the `respuesta` function with the same `SUPABASE_URL` and
+  `SUPABASE_ANON_KEY` as the landing. Nothing new to set in Vercel.
+- The app writes links to `VITE_WEB_URL`, or to the site in production when it is not set. Set it as
+  a repository variable in GitHub Actions if the domain changes.
 
 ## Demo
 

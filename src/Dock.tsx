@@ -794,7 +794,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
           c && (
             <Reclamacion
               // New figures bring a new text: the old one must not be sent.
-              key={c.id + c.estado + c.importe + c.asunto}
+              key={c.id + c.estado + c.importe + c.asunto + (c.respuesta?.at ?? '')}
               caso={c}
               onBack={volver}
               onHecho={flash}
