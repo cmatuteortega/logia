@@ -138,6 +138,10 @@ The version code comes from the commit's date, so a phone refuses an older build
 
 ## Landing
 
+It sells Alba as two things at once: the records a store has to keep and what to do next with them.
+Every law it cites names its article, and it says what Alba does not do (no food safety plan, no
+temperatures, no waste plan). Keep both when changing the copy, and promise only what the app does.
+
 `npm run dev:landing`. In production at https://albaai.vercel.app, set as `alias` in `vercel.json`; keep the
 older address there, because suppliers' links already sent use it. Its form saves to the `leads` table through `SUPABASE_URL`
 and `SUPABASE_ANON_KEY`, set in Vercel. That key can add requests and not read them; never give

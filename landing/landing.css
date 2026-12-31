@@ -38,10 +38,7 @@ section+section,dl+section,.ln{border-top:1px solid var(--li)}
 .card>div:first-child{border:0;display:flex;align-items:center;gap:10px;font-weight:500}
 .card>div:first-child img{width:26px}
 .card>div:first-child span{margin-left:auto;color:var(--soft);font-weight:400;font-size:14px}
-.card .yo{color:var(--v);text-align:right}
-.sum{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.sum b{font-weight:500}
-.sum .d{font-size:26px}
+.card b{font-weight:500;display:block}
 .card small{font-size:14px;color:var(--al);display:block}
 .f4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .f4 div{padding:26px clamp(16px,2vw,28px);border-left:1px solid var(--li)}
@@ -57,6 +54,21 @@ section+section,dl+section,.ln{border-top:1px solid var(--li)}
 .bars .on{font-weight:500}
 .bars .on i::before{background:var(--n)}
 .src{font-size:14px;color:var(--soft);margin-top:18px}
+.dos{width:100%;border-collapse:collapse;border-top:1px solid var(--li);text-align:left;font-size:16px}
+.dos th,.dos td{padding:22px clamp(16px,2.4vw,34px);width:33.33%;vertical-align:top;border-left:1px solid var(--li);border-top:1px solid var(--li);line-height:1.5}
+.dos th:first-child{border-left:0;padding-left:clamp(20px,4.4vw,60px)}
+.dos thead th{border-top:0;padding-block:14px;font-size:15px;font-weight:400;color:var(--soft)}
+.dos tbody th{font-weight:500}
+.dos td{color:var(--soft)}
+.dos td:last-child{background:#4f7a6412;color:var(--ink)}
+.dos thead th:last-child{background:#4f7a6412;color:var(--n);font-weight:500}
+.ley{margin-top:clamp(36px,4.6vw,60px)}
+.ley>div{display:grid;grid-template-columns:.8fr 1fr 1.25fr;gap:8px clamp(24px,3.4vw,52px);padding:26px 0;border-top:1px solid var(--li)}
+.ley .d{font-size:26px;grid-row:span 2}
+.ley p:nth-of-type(1){color:var(--soft)}
+.ley p:nth-of-type(2){grid-row:span 2}
+.ley .src{grid-column:2;margin-top:4px}
+.nota{border-top:1px solid var(--li);padding-top:26px;max-width:none}
 .hd{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap}
 .hd p{max-width:38ch}
 .g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -69,11 +81,14 @@ section+section,dl+section,.ln{border-top:1px solid var(--li)}
 .m div{display:flex;justify-content:space-between;gap:10px;padding:9px 14px;border-top:1px solid var(--li)}
 .m div:first-child{border:0;font-weight:500}
 .m span{color:var(--soft)}
+.m .n{font-weight:400;line-height:1.5}
 .m .a{color:var(--al)}
 .m .z{color:var(--v)}
 .q{display:grid;gap:9px;font-size:14.5px;line-height:1.45}
 .q div{background:var(--papel);border-radius:8px;padding:9px 13px;max-width:88%;box-shadow:0 0 0 1px var(--li)}
 .q .yo{background:var(--n);color:var(--papel);justify-self:end}
+.q .fi{color:var(--soft)}
+.q b{font-weight:500;color:var(--ink);display:block}
 .day{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)}
 .day figure{background:var(--piedra);height:640px;overflow:hidden;padding:52px 24px 0}
 .day figure img{width:300px;margin:auto;border-radius:22px 22px 0 0;box-shadow:0 0 0 1px var(--li),0 30px 60px #16382a1f}
@@ -132,7 +147,18 @@ footer nav{max-width:none;margin:0;height:auto;flex-wrap:wrap;gap:8px 24px}
 .f4{grid-template-columns:repeat(2,minmax(0,1fr))}
 .f4 div:nth-child(3){border-left:0}
 .f4 div:nth-child(n+3){border-top:1px solid var(--li)}}
-@media(max-width:680px){.ban,.buy{grid-template-columns:minmax(0,1fr)}
+@media(max-width:680px){.dos thead{display:none}
+.dos,.dos tbody,.dos tr,.dos th,.dos td{display:block;width:auto}
+.dos tr{border-top:1px solid var(--li);padding:22px 20px}
+.dos tr:first-child{border-top:0}
+.dos tbody th,.dos td{border:0;padding:0!important}
+.dos tbody th{font-size:17px}
+.dos td,.dos td:last-child{background:none;margin-top:12px}
+.dos td::before{content:attr(data-l);display:block;font-size:14px;color:var(--v)}
+.ley>div{grid-template-columns:minmax(0,1fr)}
+.ley .d,.ley p:nth-of-type(2){grid-row:auto}
+.ley .src{grid-column:auto}
+.ban,.buy{grid-template-columns:minmax(0,1fr)}
 .ban img+img{display:none}
 .sc{height:auto}
 .sc>img{height:300px;object-position:82% 70%}
