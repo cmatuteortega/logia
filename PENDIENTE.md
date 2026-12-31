@@ -61,7 +61,7 @@ En este orden. Los móviles con la app de antes siguen funcionando.
 En este orden: la app nueva pregunta por funciones que la base de antes no tiene. Los móviles con la
 app de antes siguen funcionando.
 
-- [ ] `npx supabase db push --remote`
+- [x] `npx supabase db push --remote`
 - [ ] Repartir el APK nuevo.
 - [ ] Entrar como oficina y abrir una entrega de hace más de 35 días, con su foto.
 
