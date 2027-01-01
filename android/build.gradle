@@ -25,9 +25,9 @@ allprojects {
     }
 }
 
-// This plugin is in Kotlin and counts on version 9 of the Android tools, which bring it built in.
+// These plugins are in Kotlin and count on version 9 of the Android tools, which bring it built in.
 subprojects { p ->
-    if (p.name == 'capacitor-local-notifications') {
+    if (p.name in ['capacitor-filesystem', 'capacitor-local-notifications']) {
         p.plugins.withId('com.android.library') { p.apply plugin: 'org.jetbrains.kotlin.android' }
     }
 }
