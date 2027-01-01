@@ -3,7 +3,7 @@ import { ErrorLectura, type Fuente, type Rechazado } from '../datos/fuente';
 import { conPaginas } from '../datos/lectura';
 import { derivar } from '../datos/logica';
 import { crearCodigo, huellaDe } from '../datos/tarjeta';
-import type { Base, DatosHistorico, FilaHistorico, FotoRef, Persona, Usuario } from '../datos/tipos';
+import type { Base, DatosHistorico, Descarga, FilaHistorico, FotoRef, Persona, Usuario } from '../datos/tipos';
 import { borrar, editar, escuchar, esperaA, guardar, todos, una, type EntregaLocal, type OperacionLocal } from './almacen';
 import { codigoDeBarras } from './codigo';
 import { refrescar, traerEntrega, VACIA } from './copia';
@@ -29,6 +29,9 @@ const titulo = ({ rpc, args: a }: OperacionLocal) =>
     guardar_lote: () => `Caducidad de ${a.p.nombre}`,
     guardar_relevo: () => 'Nota de relevo',
     ver_relevo: () => 'Nota de relevo leída',
+    guardar_registro: () => 'Un control de la tienda',
+    revisar_registro: () => 'Un control mirado',
+    marcar_cierre: () => 'Un día con la tienda cerrada',
     decidir_rotura: () => 'Decisión sobre una rotura',
   })[rpc]();
 
@@ -197,12 +200,20 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         return data as DatosHistorico;
       },
       verEntrega: traerEntrega,
-      guardarCorreo: (proveedor, correo) => llamar('correo_proveedor', { proveedor, correo }),
+      guardarProveedor: (p) => llamar('guardar_proveedor', { p }),
+      guardarControles: (p) => llamar('guardar_controles', { p }),
+      quitarControl: (control) => llamar('quitar_control', { control }),
+      async traerDescarga({ paquete, desde, hasta, tienda_id, texto }) {
+        const { data, error } = await db.rpc('descarga', { paquete, desde, hasta, en_tienda: tienda_id, texto });
+        if (error) throw new Error(error.message);
+        return data as Descarga;
+      },
+      bajarFoto: async (ruta) => (await db.storage.from('fotos').download(ruta)).data,
       guardarAjustes: (p) => llamar('guardar_ajustes', { p }),
       async verProveedores() {
-        const { data, error } = await db.from('proveedores').select('id, nombre, email').order('nombre');
+        const { data, error } = await db.from('proveedores').select('id, nombre, email, nif, direccion').order('nombre');
         if (error) throw new Error(error.message);
-        return data.map((p) => ({ id: p.id as string, nombre: p.nombre as string, correo: (p.email as string | null) ?? '' }));
+        return data.map((p) => ({ id: p.id as string, nombre: p.nombre as string, correo: (p.email as string | null) ?? '', nif: p.nif as string, direccion: p.direccion as string }));
       },
       async verEquipo() {
         const { data, error } = await db.rpc('equipo');

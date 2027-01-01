@@ -2,10 +2,12 @@ import { useMemo, useRef, useState } from 'react';
 import { accionesValidas, cantidad, costeCaja, importeAceptado, medida, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
 import { caducidades, CASOS_ABIERTOS, contadoDe, danadoDe, derivar, diasTexto, diferencias, estadoRotura, IMPUTA, porRevisar, signo } from '../datos/logica';
+import { hoyIso } from '../datos/dias';
 import type { Charla } from '../datos/charlas';
 import type { Ajustes, Caso, Control, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
 import { conLectura, conPaginas } from '../datos/lectura';
-import { ANTIGUAS, ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, TIENDA } from './ejemplo';
+import { ANTIGUAS, ALBARAN, BASE, CASOS_INICIALES, CORREOS, EAN_LEIDO, EQUIPO, etiquetaDe, FICHAS, TIENDA } from './ejemplo';
+import { descargar } from './descarga';
 import { buscarHistorico, sumarHistorico } from './historico';
 
 export type CasoGuardado = Partial<Pick<Caso, 'estado' | 'asunto' | 'cuerpo' | 'abono' | 'importe' | 'enviada_at' | 'insistida_at' | 'reclamado'>> & {
@@ -126,16 +128,18 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
   const [ops, setOps] = useState<Operacion[]>([]);
   const [casos, setCasos] = useState<Record<string, CasoGuardado>>(CASOS_INICIALES);
   const [correos, setCorreos] = useState(CORREOS);
+  const [fichas, setFichas] = useState(FICHAS);
+  const [controles, setControles] = useState(BASE.controles);
   const [ajustes, setAjustes] = useState<Ajustes>(BASE.ajustes);
   const [equipo, setEquipo] = useState(EQUIPO);
   const charlas = useRef(new Map<string, Charla>());
 
   const datos = useMemo(() => {
-    const d = derivar({ ...BASE, ajustes }, entregas, ops, usuario);
+    const d = derivar({ ...BASE, ajustes, controles }, entregas, ops, usuario);
     const suyos = usuario.oficina ? casosDe(d, casos, correos, usuario) : [];
     const por_cobrar = suyos.filter((c) => CASOS_ABIERTOS.includes(c.estado)).reduce((t, c) => t + c.importe, 0);
     return { ...d, casos: suyos, subidas: usuario.oficina ? d.subidas : [], panel: usuario.oficina ? d.panel.map((f) => ({ ...f, por_cobrar })) : [] };
-  }, [entregas, ops, casos, correos, ajustes, usuario]);
+  }, [entregas, ops, casos, correos, ajustes, controles, usuario]);
 
   const guardarFoto: Fuente['guardarFoto'] = async (blob, tipo, linea_id) => {
     return { id: crypto.randomUUID(), tipo, ruta: URL.createObjectURL(blob), linea_id: linea_id ?? null };
@@ -193,10 +197,23 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     verHistorico: async (b) => (await pausa(), buscarHistorico([...datos.entregas, ...ANTIGUAS], b)),
     verDatos: async (t) => (await pausa(), sumarHistorico([...datos.entregas, ...ANTIGUAS], datos, t)),
     verEntrega: async (id) => ANTIGUAS.find((e) => e.id === id) ?? null,
-    guardarCorreo: async (proveedor, correo) => setCorreos((m) => ({ ...m, [proveedor]: correo })),
+    guardarProveedor: async ({ id, correo, ...x }) => {
+      if (correo !== undefined) setCorreos((m) => ({ ...m, [id]: correo }));
+      setFichas((m) => ({ ...m, [id]: { ...(m[id] ?? { nif: '', direccion: '' }), ...x } }));
+    },
+    guardarControles: async (cs) =>
+      setControles((antes) =>
+        cs.reduce((t, { sustituye, ...c }) => {
+          const v = t.find((x) => x.id === sustituye);
+          return [...t.map((x) => (x === v ? { ...x, hasta: hoyIso() } : x)), { ...c, serie: v?.serie ?? c.id, desde: hoyIso(), hasta: null }];
+        }, antes),
+      ),
+    quitarControl: async (id) => setControles((cs) => cs.map((c) => (c.id === id ? { ...c, hasta: hoyIso() } : c))),
+    traerDescarga: async (p) => (await pausa(), descargar([...datos.entregas, ...ANTIGUAS], datos, p, usuario, fichas)),
+    bajarFoto: async () => null,
     guardarAjustes: async (c) => setAjustes((a) => ({ ...a, ...c })),
     verProveedores: async () =>
-      [...new Set(datos.entregas.map((e) => e.proveedor))].filter(Boolean).sort().map((nombre) => ({ id: nombre, nombre, correo: correos[nombre] ?? '' })),
+      [...new Set(datos.entregas.map((e) => e.proveedor))].filter(Boolean).sort().map((nombre) => ({ id: nombre, nombre, correo: correos[nombre] ?? '', ...(fichas[nombre] ?? { nif: '', direccion: '' }) })),
     verEquipo: async () => equipo,
     darAlta: async ({ id, nombre, tienda_id, encargado }) => setEquipo((es) => [...es, { id, nombre, tienda_id, encargado, oficina: false, tarjeta_desde: new Date().toISOString() }]),
     nuevaTarjeta: async (id) => setEquipo((es) => es.map((e) => (e.id === id ? { ...e, tarjeta_desde: new Date().toISOString() } : e))),

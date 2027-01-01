@@ -1,6 +1,6 @@
-import type { Accion, Ajustes, AlbaranLeido, Control, Impuesto, LineaCaso, LineaLeida, Medida, Peticion } from '../../supabase/functions/_shared/reglas';
+import type { Accion, AccionControl, Ajustes, AlbaranLeido, Control, ControlTienda, Impuesto, LineaCaso, LineaLeida, Medida, Paquete, Peticion } from '../../supabase/functions/_shared/reglas';
 
-export type { Accion, Ajustes, AlbaranLeido, Control, Impuesto, Medida, Peticion };
+export type { Accion, AccionControl, Ajustes, AlbaranLeido, Control, ControlTienda, Impuesto, Medida, Paquete, Peticion };
 
 export type Tono = 'activo' | 'alerta' | 'neutro' | 'apagado';
 
@@ -21,7 +21,7 @@ export type Usuario = {
 
 export type FotoRef = {
   id: string;
-  tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'rotura' | 'ficha' | 'respuesta';
+  tipo: 'albaran' | 'incidencia' | 'etiqueta' | 'rotura' | 'ficha' | 'respuesta' | 'control';
   ruta: string;
   linea_id: string | null;
   /** Only pages of a note, and only on the phone that took them: null once a newer photo replaces it. */
@@ -141,6 +141,8 @@ export type Tarea = {
   uds_caja: number | null;
   accion: string | null;
   descuento: number | null;
+  /** Who it was given to. Missing in copies from before. */
+  entidad?: string;
   hecha_at: string | null;
 };
 
@@ -189,7 +191,51 @@ export type RespuestaCaso = {
 /** Somebody who can sign in. Only store staff carry a badge. */
 export type Persona = { id: string; nombre: string; oficina: boolean; encargado: boolean; tienda_id: string | null; tarjeta_desde: string | null };
 
-export type Proveedor = { id: string; nombre: string; correo: string };
+/** `nif` and `direccion` are only for the papers: the accountant asks for one and an inspection for the other. */
+export type Proveedor = { id: string; nombre: string; correo: string; nif: string; direccion: string };
+
+/** What somebody saw when doing a check. It is never edited: another one puts it right. */
+export type Registro = {
+  id: string;
+  tienda_id: string;
+  control_id: string;
+  entrega_id: string | null;
+  /** Null when there is nothing to measure. */
+  valor: number | null;
+  bien: boolean;
+  /** What was done about it when it was not fine. */
+  accion: AccionControl | null;
+  nota: string;
+  /** The record it puts right. */
+  corrige: string | null;
+  creado_por: string;
+  ocurrido_at: string;
+  /** When the server got it. Null while it is only on this phone. */
+  recibido_at: string | null;
+  revisado_por: string | null;
+  revisado_at: string | null;
+  revision: string;
+  fotos: FotoRef[];
+};
+/** Whether a store opened some day: nothing is missing from one it did not. */
+export type Cierre = { tienda_id: string; dia: string; cerrada: boolean; creado_por: string };
+
+type Recibida = { at: string; entrega: string; proveedor: string; nif: string; direccion: string; numero: string; fecha: string; por: string | null; nombre: string; ean: string; lote: string; caducidad: string | null; cuantas: number; uds_caja: number | null; unidad: string; comprobada: boolean };
+type Salida = { at: string; nombre: string; lote: string; caducidad: string | null; que: 'rebajar' | 'donar' | 'tirar' | 'rotura'; cuantas: number; en: Medida; /** Who it was given to, or why it broke. */ detalle: string };
+type RegistroDescarga = Omit<Registro, 'fotos'> & { fotos: number; proveedor: string | null; numero: string | null };
+type EntregaDescarga = { id: string; tienda: string; proveedor: string; nif: string; numero: string; fecha: string; recibida_at: string; sumado: number; /** Every line came with its amount. */ completo: boolean; impuestos: Impuesto[]; total: number | null; reclamado: number | null; abonado: number | null; abono: string; /** Where the pages of the note are. */ fotos: string[] };
+type MovimientoDescarga = { tienda: string; at: string; que: 'tirado' | 'donado' | 'rebajado' | 'salvado' | 'roto'; euros: number | null; nombre: string; lote: string; caducidad: string | null; cuantas: number; en: Medida; kilos: number | null; descuento: number | null; detalle: string };
+
+/** What to download. `texto`: only what has to do with that supplier, note, product or lot. */
+export type Pedido = { paquete: Paquete; desde: string; hasta: string; tienda_id: string | null; texto: string };
+type Cabecera = { cadena: string; tienda: string; por: string; hecha_at: string };
+export type Descarga = Cabecera &
+  (
+    | { paquete: 'inspeccion'; recibido: Recibida[]; salidas: Salida[]; controles: ControlTienda[]; registros: RegistroDescarga[]; cierres: Cierre[]; personas: Record<string, string> }
+    | { paquete: 'gestoria'; entregas: EntregaDescarga[] }
+    | { paquete: 'desperdicio'; movimientos: MovimientoDescarga[] }
+  );
+export type DescargaDe<P extends Paquete> = Extract<Descarga, { paquete: P }>;
 
 export type Subida = { id: string; nombre: string; proveedor: string; antes: number; ahora: number };
 
@@ -258,6 +304,9 @@ export type Base = {
   lotes: Lote[];
   tareas: Tarea[];
   relevos: Relevo[];
+  controles: ControlTienda[];
+  registros: Registro[];
+  cierres: Cierre[];
   esperadas: Esperada[];
   casos: Caso[];
   subidas: Subida[];
@@ -279,7 +328,10 @@ export type Operacion = {
     | 'responder_lote'
     | 'guardar_lote'
     | 'guardar_relevo'
-    | 'ver_relevo';
+    | 'ver_relevo'
+    | 'guardar_registro'
+    | 'revisar_registro'
+    | 'marcar_cierre';
   args: Record<string, any>;
   creada_at: string;
 };

@@ -25,7 +25,7 @@ npx vite preview --config landing/vite.config.ts --outDir "$tmp/web" --port 4174
 for p in 9001 9002 9003 9004 9005 9006 4173 4174; do timeout 30 bash -c "until (echo > /dev/tcp/localhost/$p) 2>/dev/null; do sleep .2; done"; done
 
 # One after the other: the agent's round is global, so they would answer for each other.
-node --test tests/reglas.test.mjs tests/charlas.test.mjs tests/logica.test.mjs tests/base.test.mjs tests/alba.test.mjs
+node --test tests/reglas.test.mjs tests/charlas.test.mjs tests/logica.test.mjs tests/controles.test.mjs tests/base.test.mjs tests/alba.test.mjs
 node tests/e2e.mjs & uno=$!
 node tests/e2e-aparte.mjs
 wait $uno

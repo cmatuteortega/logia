@@ -1,14 +1,17 @@
 import { useCallback, useState } from 'react';
-import type { OrigenAlba } from '../datos/tipos';
-import type { Accion } from '../datos/tipos';
+import type { Accion, OrigenAlba, Paquete } from '../datos/tipos';
 import type { CamMode } from '../screens/Camera';
 
 type De<T extends Accion['tipo']> = Omit<Extract<Accion, { tipo: T }>, 'tipo' | 'nombre'>;
 
 export type Ruta =
   | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' | 'ajustes' | 'historico' | 'equipo' | 'proveedores' }
+  /** `tienda`: the one being looked at. */
+  | { s: 'controles' | 'controlesAjustes'; tienda: string }
+  | { s: 'registroForm'; control: string; entrega?: string; corrige?: string }
+  | { s: 'descargar'; paquete?: Paquete; tienda: string | null }
   | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
-  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'rotura' | 'caso'; id: string }
+  | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'registro' | 'rotura' | 'caso'; id: string }
   | { s: 'form' | 'diferencia'; id: string; linea: string }
   | { s: 'recuento'; id: string; alba?: OrigenAlba }
   /** `id`: of the lot, its line or its question. `inicial`: what Alba understood. */

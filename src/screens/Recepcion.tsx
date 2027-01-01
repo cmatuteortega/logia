@@ -5,6 +5,7 @@ import { Aviso, Body, Button, Dato, Estado, Footer, Foto, FotoGrande, LinkButton
 import { cantidad, euros } from '../../supabase/functions/_shared/reglas';
 import { useFuente } from '../datos/fuente';
 import { cadTexto, contadoDe, danadoDe, diaLargo, esHoy, estadoEntrega, estadoLinea, hora, porRevisar, type Diferencia } from '../datos/logica';
+import { ControlesEntrega } from './Controles';
 import type { Datos, Entrega, FotoRef, Linea } from '../datos/tipos';
 import { useServidor } from '../hooks/useServidor';
 
@@ -15,11 +16,13 @@ type Props = {
   onProducto: (id: string) => void;
   /** Missing for whoever does not decide on them. */
   onDiferencia?: (d: Diferencia) => void;
+  /** Missing where there is nothing to open. */
+  onRegistro?: (id: string) => void;
   /** Missing when this person cannot record one here. */
   onRotura?: () => void;
 };
 
-export default function Recepcion({ datos, entrega, onBack, onProducto, onDiferencia, onRotura }: Props) {
+export default function Recepcion({ datos, entrega, onBack, onProducto, onDiferencia, onRegistro, onRotura }: Props) {
   const tienda = Object.keys(datos.tiendas).length > 1 && datos.tiendas[entrega.tienda_id];
   const pendientes = entrega.lineas.filter((l) => porRevisar(entrega, l));
   const resto = entrega.lineas.filter((l) => !porRevisar(entrega, l));
@@ -99,6 +102,7 @@ export default function Recepcion({ datos, entrega, onBack, onProducto, onDifere
             {lista(resto)}
           </div>
         )}
+        {onRegistro && <ControlesEntrega entrega={entrega} onRegistro={onRegistro} />}
         <div>
           <SectionTitle>Documento</SectionTitle>
           <ListRow

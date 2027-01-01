@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Charla } from './charlas';
-import type { Ajustes, Busqueda, Caso, Datos, DatosHistorico, Entrega, FilaHistorico, FotoRef, Operacion, Persona, Proveedor, Tramo, Turno, Usuario } from './tipos';
+import type { Ajustes, Busqueda, Caso, ControlTienda, Datos, DatosHistorico, Descarga, Entrega, FilaHistorico, FotoRef, Operacion, Pedido, Persona, Proveedor, Tramo, Turno, Usuario } from './tipos';
 
 /** Something the server did not accept. It stays on the phone until a person decides. */
 export type Rechazado = { id: string; titulo: string; motivo: string; /** It can be given up; a delivery cannot. */ olvidable: boolean };
@@ -26,6 +26,9 @@ export class ErrorLectura extends Error {
 
 export type RoturaLeida = { producto: string; cajas: number | null; motivo: string; observaciones: string };
 export type EtiquetaLeida = { nombre: string; ean: string; lote: string; caducidad: string | null };
+
+/** `sustituye`: the version it takes the place of. */
+export type NuevoControl = Omit<ControlTienda, 'serie' | 'desde' | 'hasta'> & { sustituye: string | null };
 
 /** Everything the screens need from the outside. The real app answers with the phone and the
  *  server; the demo, with sample data that never leaves it. */
@@ -59,7 +62,15 @@ export type Fuente = {
   hacer(rpc: Operacion['rpc'], args: Operacion['args']): Promise<void>;
   /** Claims are office work and need the server: they fail instead of waiting. */
   moverCaso(c: Caso, a: Caso['estado'], extra?: { texto_asunto?: string; texto_cuerpo?: string; ref_abono?: string }): Promise<void>;
-  guardarCorreo(proveedor_id: string, correo: string): Promise<void>;
+  guardarProveedor(p: Pick<Proveedor, 'id'> & Partial<Pick<Proveedor, 'correo' | 'nif' | 'direccion'>>): Promise<void>;
+
+  /** New checks, or a version that takes the place of another. Repeatable with the same ids. */
+  guardarControles(cs: NuevoControl[]): Promise<void>;
+  quitarControl(id: string): Promise<void>;
+  /** What one of the files is made of. It needs the server. */
+  traerDescarga(p: Pedido): Promise<Descarga>;
+  /** The photo behind a path, as it was taken. Null if it cannot be had. */
+  bajarFoto(ruta: string): Promise<Blob | null>;
 
   /** Everything received, however long ago. Only for the office, and it needs the server. */
   verHistorico(b: Busqueda): Promise<{ filas: FilaHistorico[]; total: number }>;

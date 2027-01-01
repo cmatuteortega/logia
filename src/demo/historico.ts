@@ -1,19 +1,19 @@
 // What the database answers in `historico` and `datos_historico`, worked out over the sample data.
+import { diaMadrid as dia } from '../datos/dias';
 import { CASOS_ABIERTOS } from '../datos/logica';
 import type { Busqueda, Datos, DatosHistorico, Entrega, FilaHistorico, Linea, Tramo } from '../datos/tipos';
 import { EUROS_ANTIGUOS } from './ejemplo';
 
-const dia = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
-const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const letras = (t: string) => t.toLowerCase().replace(/[ \-./_:#]/g, '');
+export const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const letras = (t: string) => t.toLowerCase().replace(/[ \-./_:#]/g, '');
 const suma = <T,>(xs: T[], de: (x: T) => number) => Math.round(xs.reduce((t, x) => t + de(x), 0) * 100) / 100;
 
-const llegaron = (l: Linea) => l.revisado ?? l.contado;
+export const llegaron = (l: Linea) => l.revisado ?? l.contado;
 const mal = (l: Linea) => l.danado_revisado ?? l.danado;
 const falla = (l: Linea) => l.contado !== null && (llegaron(l) !== l.esperado || mal(l) > 0);
-const cuando = (e: Entrega) => e.cerrada_at ?? e.iniciada_at;
+export const cuando = (e: Entrega) => e.cerrada_at ?? e.iniciada_at;
 
-const enTramo = (es: Entrega[], t: Tramo) =>
+export const enTramo = (es: Entrega[], t: Tramo) =>
   es.filter((e) => e.estado === 'cerrada' && dia(cuando(e)) >= t.desde && dia(cuando(e)) <= t.hasta && (!t.tienda_id || e.tienda_id === t.tienda_id));
 
 export function buscarHistorico(es: Entrega[], b: Busqueda): { filas: FilaHistorico[]; total: number } {

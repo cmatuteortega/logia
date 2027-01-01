@@ -14,7 +14,7 @@ const cola = { pendientes: 0, bloqueados: 0, errores: 0, online: true, atascada:
 const marta = { id: 'm', nombre: 'Marta', oficina: false, tienda_id: 't' };
 const linea = (x) => ({ ...lineaVacia(), esperado: 10, contado: 10, ...x });
 const entrega = (x) => ({ id: 'e', tienda_id: 't', estado: 'cerrada', proveedor: 'Sol', iniciada_at: new Date().toISOString(), cerrada_at: new Date().toISOString(), lineas: [], fotos: [], creada_por: 'm', ...x });
-const datos = (x) => ({ entregas: [], roturas: [], productos: [], casos: [], recuentos: [], tareas: [], lotes: [], relevos: [], panel: [], esperadas: [], tiendas: { t: 'Centro', n: 'Norte' }, personas: { l: 'Luis' }, ajustes: AJUSTES, ...x });
+const datos = (x) => ({ entregas: [], roturas: [], productos: [], casos: [], recuentos: [], tareas: [], lotes: [], relevos: [], controles: [], registros: [], cierres: [], panel: [], esperadas: [], tiendas: { t: 'Centro', n: 'Norte' }, personas: { l: 'Luis' }, ajustes: AJUSTES, ...x });
 const tarea = (x) => ({ id: 'k', linea_id: null, lote_id: null, tienda_id: 't', producto_id: null, producto: 'Leche', dia: dia(0), estado: 'pendiente', quedan: null, en: 'cajas', accion: null, descuento: null, hecha_at: null, ...x });
 const foto = (id, x) => ({ id, tipo: 'albaran', ...x });
 const leido = (nombre) => ({ proveedor: 'Sol', numero: 'A', fecha: '', palets: null, impuestos: [], total: 50, historial: [], lineas: [{ ...linea({ nombre, confianza: 0.9 }) }] });

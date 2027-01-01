@@ -1,7 +1,8 @@
 // Sample warehouse for the demo: products, deliveries and breakages that refer to each other,
 // dated around today. Only the demo may import this file.
-import { AJUSTES, type Fallo, type LineaLeida } from '../../supabase/functions/_shared/reglas';
-import type { AlbaranLeido, Base, Entrega, FilaPanel, Linea, ProductoBase, Persona, Resultado, Rotura, Usuario } from '../datos/tipos';
+import { AJUSTES, dentroDeLimite, PLANTILLAS, type Fallo, type LineaLeida } from '../../supabase/functions/_shared/reglas';
+import { diaSemana } from '../datos/dias';
+import type { AlbaranLeido, Base, ControlTienda, DescargaDe, Entrega, FilaPanel, Linea, ProductoBase, Persona, Registro, Resultado, Rotura, Usuario } from '../datos/tipos';
 import type { CasoGuardado } from './useFuenteDemo';
 
 const cuando = (dias: number, hhmm: string) => {
@@ -90,6 +91,66 @@ export const EUROS_ANTIGUOS = [
   { at: cuando(-221, '09:00'), tirado: 231.5, donado: 14.8, salvado: 0, roto: 57.2 },
 ];
 
+/** The same amounts, product by product. */
+export const MOVIMIENTOS: DescargaDe<'desperdicio'>['movimientos'] = EUROS_ANTIGUOS.flatMap(({ at, ...x }) =>
+  ([['tirado', TOMATE, 6], ['donado', YOGUR, null], ['salvado', LECHE, null], ['roto', AGUACATE, 4]] as const)
+    .filter(([que]) => x[que] > 0)
+    .map(([que, a, kilos]) => {
+      const cuantas = Math.round((x[que] / a.coste) * 10) / 10;
+      return {
+        tienda: EMPRESA.tienda, at, que, euros: x[que], nombre: a.nombre, lote: a.lote, caducidad: fecha(a.cad), cuantas, en: 'cajas' as const, kilos: kilos && Math.round(kilos * cuantas * 10) / 10,
+        descuento: null, detalle: que === 'donado' ? 'Banco de Alimentos' : que === 'roto' ? 'Caja aplastada' : '',
+      };
+    }),
+);
+
+// ---- The checks of the store: a month and a half of them, with what goes wrong in any of them.
+
+const ALTA = -45;
+const PREPARADOS = PLANTILLAS.flatMap((g) => g.controles);
+const control = (id: string, plantilla: string, x: Partial<ControlTienda> = {}): ControlTienda => {
+  const { nota: _n, ...p } = PREPARADOS.find((c) => c.nombre === plantilla)!;
+  return { veces: 1, dias: [1, 2, 3, 4, 5, 6, 7], ...p, id, serie: id, tienda_id: TIENDA, desde: fecha(ALTA), hasta: null, ...x };
+};
+const LACTEOS = control('c-lacteos', 'Lácteos y charcutería envasada', { nombre: 'Cámara de lácteos' });
+const CONGELADOS = control('c-congelados', 'Congelados', { nombre: 'Arcón de congelados' });
+const PESCADO = control('c-pescado', 'Pescado y marisco fresco', { veces: 1 });
+const SUELOS = control('c-suelos', 'Suelos y superficies de trabajo');
+const CAMARAS = control('c-camaras', 'Cámaras', { nombre: 'Limpieza de cámaras' });
+const PLAGAS = control('c-plagas', 'Trampas y señales de plagas');
+const ENTRADA = control('c-entrada', 'Temperatura al recibir refrigerado');
+
+const NEREA = 'e-003';
+const registro = (c: ControlTienda, dias: number, hhmm: string, por: string, x: Partial<Registro> & { valor: number | null }): Registro => {
+  const at = cuando(dias, hhmm);
+  return {
+    id: `g-${c.id}-${dias}-${hhmm}`, tienda_id: TIENDA, control_id: c.id, entrega_id: null, bien: x.valor === null || dentroDeLimite(c, x.valor), accion: null, nota: '', corrige: null,
+    creado_por: por, ocurrido_at: at, recibido_at: at, revisado_por: null, revisado_at: null, revision: '', fotos: [], ...x,
+  };
+};
+/** Small differences that are the same every time. */
+const vaiven = (n: number) => [0, 0.4, -0.3, 0.7, 0.1, -0.5, 0.3][Math.abs(n) % 7];
+
+const REGISTROS: Registro[] = [
+  ...Array.from({ length: -ALTA }, (_, i) => i + ALTA).flatMap((d): Registro[] => [
+    registro(LACTEOS, d, '08:10', JAVI, { valor: 4.6 + vaiven(d) }),
+    ...(d === -1 ? [] : [registro(LACTEOS, d, '20:40', NEREA, { valor: 5.2 + vaiven(d + 2) })]),
+    registro(CONGELADOS, d, '08:15', JAVI, { valor: -20.5 + vaiven(d + 1) }),
+    // One evening nobody did the round.
+    ...(d === -3 ? [] : [registro(CONGELADOS, d, '20:45', NEREA, { valor: -19.8 + vaiven(d + 3) })]),
+    registro(PESCADO, d, '08:20', JAVI, { valor: 1.4 + vaiven(d + 4) }),
+    ...(d === -3 ? [] : [registro(SUELOS, d, '21:10', NEREA, { valor: null })]),
+    ...(diaSemana(fecha(d)) === 3 ? [registro(CAMARAS, d, '15:30', JAVI, { valor: null })] : []),
+    ...(fecha(d).endsWith('-05') ? [registro(PLAGAS, d, '10:30', LUCIA, { valor: null })] : []),
+  ]),
+  registro(LACTEOS, -1, '20:40', NEREA, { valor: 10.4, accion: 'avisar', nota: 'La cámara pita. El técnico viene mañana. He pasado los yogures a la de fruta.' }),
+  registro(CONGELADOS, -18, '20:47', NEREA, { valor: -14.2, accion: 'ajustar', nota: 'La puerta estaba mal cerrada.', revisado_por: LUCIA, revisado_at: cuando(-17, '09:20'), revision: 'Medido otra vez por la mañana, todo duro.' }),
+  // Somebody forgot the minus sign, and said so.
+  registro(CONGELADOS, -9, '12:00', JAVI, { id: 'g-signo', valor: 19.5 }),
+  registro(CONGELADOS, -9, '12:00', JAVI, { id: 'g-signo-2', valor: -19.5, corrige: 'g-signo', nota: 'Me dejé el signo menos.', recibido_at: cuando(-9, '12:04'), revisado_por: LUCIA, revisado_at: cuando(-9, '13:00') }),
+  registro(ENTRADA, 0, '10:12', LUCIA, { valor: 5.1, entrega_id: 'r-68' }),
+];
+
 const PRODUCTOS: ProductoBase[] = ARTICULOS.map((a) => ({
   id: a.ean, nombre: a.nombre, eans: [a.ean], foto: null,
   formato: `${a.unidad[0].toUpperCase()}${a.unidad.slice(1)} · ${a.uds} ${a.uds === 1 ? 'ud' : 'uds'} por caja`,
@@ -122,6 +183,9 @@ export const BASE: Base = {
   relevos: [
     { id: 'n-1', tienda_id: TIENDA, texto: 'La cámara de lácteos pita desde las siete. He avisado al técnico, viene hoy por la mañana.', creado_por: 'e-003', ocurrido_at: cuando(-1, '21:40'), visto_por: null },
   ],
+  controles: [LACTEOS, CONGELADOS, PESCADO, SUELOS, CAMARAS, PLAGAS, ENTRADA],
+  registros: REGISTROS.map((r) => (r.valor === null ? r : { ...r, valor: Math.round(r.valor * 10) / 10 })),
+  cierres: [],
   esperadas: [
     { proveedor: 'Verduras Gandía', veces: 8, semanas: 8, hora: '14:00', lineas: 8 },
     { proveedor: 'Panadería Olmo', veces: 7, semanas: 8, hora: '15:30', lineas: 3 },
@@ -163,4 +227,10 @@ export const EAN_LEIDO = AGUACATE.ean;
 export const etiquetaDe = (nombre: string) => {
   const a = ARTICULOS.find((x) => x.nombre === nombre) ?? AGUACATE;
   return { nombre: a.nombre, ean: a.ean, lote: a.lote, caducidad: fecha(a.cad) };
+};
+
+/** What the accountant and an inspection ask for about each supplier. */
+export const FICHAS: Record<string, { nif: string; direccion: string }> = {
+  'Hortalizas del Sur': { nif: 'B00000001', direccion: 'Nave 14, Mercasevilla' }, 'Frutas Beltrán': { nif: 'B00000002', direccion: 'Camino del Huerto 8, Alzira' },
+  'Lácteos Coval': { nif: 'A00000003', direccion: 'Polígono El Prado 3, Oviedo' }, 'Pescados Nores': { nif: 'B00000004', direccion: 'Lonja, puesto 22, Marín' }, 'Congelados Brea': { nif: '', direccion: '' },
 };

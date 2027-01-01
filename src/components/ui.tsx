@@ -582,6 +582,17 @@ export function CampoLargo({ label, value, onChange }: { label: string; value: s
   );
 }
 
+/** A tick next to what it turns on. */
+export const Casilla = ({ marcada, onCambiar, children }: { marcada: boolean; onCambiar: (v: boolean) => void; children: ReactNode }) => (
+  <label style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, font: '400 15px/1.3 var(--font-sans)', color: 'var(--foreground)', cursor: 'pointer' }}>
+    <input type="checkbox" checked={marcada} onChange={(e) => onCambiar(e.target.checked)} style={{ width: 20, height: 20, margin: 0, flexShrink: 0, accentColor: 'var(--primary)' }} />
+    <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
+  </label>
+);
+
+/** What goes under a group of fields to explain it. */
+export const Nota = ({ children }: { children: ReactNode }) => <div style={{ font: '400 13px/1.4 var(--font-sans)', color: 'var(--muted-foreground)' }}>{children}</div>;
+
 /** Message inside a screen, with an optional button for what it asks. */
 export function Aviso({ tono = 'neutro', titulo, accion, children }: { tono?: 'neutro' | 'alerta'; titulo: string; accion?: ReactNode; children?: ReactNode }) {
   const alerta = tono === 'alerta';

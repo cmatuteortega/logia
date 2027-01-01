@@ -11,6 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
+  Download,
   FileScan,
   FileText,
   Flag,
@@ -30,7 +32,9 @@ import {
   ReceiptEuro,
   Search,
   Settings,
+  SprayCan,
   SquarePen,
+  Thermometer,
   Trash2,
   TriangleAlert,
   Truck,
@@ -68,6 +72,10 @@ export const IconBorrar = icon(Trash2);
 export const IconSinFicha = icon(CircleHelp);
 
 export const IconRelevo = icon(MessageSquareText);
+export const IconControles = icon(ClipboardList);
+export const IconTemperatura = icon(Thermometer);
+export const IconLimpieza = icon(SprayCan);
+export const IconDescargar = icon(Download);
 export const IconCamara = icon(Camera);
 export const IconResumen = icon(ChartNoAxesColumn);
 

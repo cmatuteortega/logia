@@ -414,3 +414,98 @@ export const sugerenciasValidas = (pedidas: unknown, contexto: string): string[]
   [...new Set((Array.isArray(pedidas) ? pedidas : []).flatMap((s) => (typeof s === 'string' ? s.trim() : [])))]
     .filter((s) => s.length > 1 && s.length <= 48 && cifrasRespaldadas(s, contexto))
     .slice(0, 3);
+
+// ---------------------------------------------------------------------------
+// Checks of the food safety plan, and what gets downloaded
+// ---------------------------------------------------------------------------
+
+export type Cada = 'dia' | 'semana' | 'mes' | 'entrega';
+/** One thing a store has to look at. Same columns as `controles`. */
+export type ControlTienda = {
+  id: string;
+  tienda_id: string;
+  /** The first of its versions: changing a check means a new one. */
+  serie: string;
+  tipo: 'temperatura' | 'hecho';
+  nombre: string;
+  /** What to do if it goes wrong. */
+  instrucciones: string;
+  minimo: number | null;
+  maximo: number | null;
+  cada: Cada;
+  /** Times a day. */
+  veces: number;
+  /** 1 is Monday. Only for the daily ones. */
+  dias: number[];
+  desde: string;
+  /** The first day it no longer counts. */
+  hasta: string | null;
+};
+
+/** Same as in `guardar_registro`, which is the one that counts. */
+export const dentroDeLimite = (c: Pick<ControlTienda, 'minimo' | 'maximo'>, valor: number) => valor >= (c.minimo ?? -Infinity) && valor <= (c.maximo ?? Infinity);
+
+/** "−18,5 °C" */
+export const grados = (n: number) => `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('es-ES', { maximumFractionDigits: 1 })} °C`;
+export const limiteTexto = ({ minimo, maximo }: Pick<ControlTienda, 'minimo' | 'maximo'>) =>
+  minimo !== null && maximo !== null ? `entre ${grados(minimo)} y ${grados(maximo)}` : maximo !== null ? `hasta ${grados(maximo)}` : minimo !== null ? `desde ${grados(minimo)}` : '';
+
+export const ACCIONES_CONTROL = {
+  ajustar: 'Ajustarlo y volver a medir',
+  mover: 'Mover el producto a otro sitio',
+  tirar: 'Retirar el producto',
+  avisar: 'Avisar al técnico o al encargado',
+  otra: 'Otra cosa',
+} as const;
+export type AccionControl = keyof typeof ACCIONES_CONTROL;
+
+export type Plantilla = Pick<ControlTienda, 'tipo' | 'nombre' | 'minimo' | 'maximo' | 'cada' | 'instrucciones'> & { veces?: number; /** Where the limit comes from, or what to bear in mind. */ nota: string };
+
+const FRIO = 'Comprueba que cierra bien y vuelve a medir en media hora. Si sigue fuera, pasa el producto a otra cámara y avisa al técnico.';
+const RD = 'RD 1021/2022, artículo 4';
+const frio = (nombre: string, maximo: number, nota = RD, minimo: number | null = null): Plantilla => ({ tipo: 'temperatura', nombre, minimo, maximo, cada: 'dia', veces: 2, instrucciones: FRIO, nota });
+const hecho = (nombre: string, cada: Cada, nota = '', instrucciones = ''): Plantilla => ({ tipo: 'hecho', nombre, minimo: null, maximo: null, cada, instrucciones, nota });
+
+/** To start from. The plan of each chain has the last word, and the office can change any of them. The
+ *  limits are those of the product by law; without one of its own, the label of the product says it. */
+export const PLANTILLAS: { grupo: string; controles: Plantilla[] }[] = [
+  {
+    grupo: 'Frío',
+    controles: [
+      frio('Carne fresca', 7),
+      frio('Aves y conejo', 4),
+      frio('Preparados de carne', 4),
+      frio('Carne picada', 2),
+      frio('Despojos', 3),
+      frio('Pescado y marisco fresco', 4, RD, 0),
+      frio('Fruta y verdura cortada', 4, `${RD}: la que se corta en la tienda`),
+      frio('Pastelería rellena', 4),
+      frio('Lácteos y charcutería envasada', 8, 'Sin límite propio en la norma: pon el de la etiqueta más exigente'),
+      { ...frio('Congelados', -18, `${RD}. El almacén de ultracongelados necesita además un registrador automático`), instrucciones: 'Comprueba que cierra bien y vuelve a medir en media hora. Lo que se haya descongelado no se vuelve a congelar: retíralo.' },
+      { ...frio('Temperatura al recibir refrigerado', 7, 'Se pide en cada entrega. Ajusta el límite a lo que recibes'), cada: 'entrega', veces: 1, instrucciones: 'Mide entre dos envases. Si viene por encima, no lo metas en la cámara: enséñaselo al transportista y avisa al encargado.' },
+    ],
+  },
+  {
+    grupo: 'Limpieza',
+    controles: [
+      hecho('Suelos y superficies de trabajo', 'dia'),
+      hecho('Cubos y zona de basura', 'dia'),
+      hecho('Cortadoras y utensilios', 'dia'),
+      hecho('Murales y vitrinas', 'semana'),
+      hecho('Cámaras', 'semana'),
+      hecho('Almacén y muelle', 'semana'),
+    ],
+  },
+  {
+    grupo: 'Cada mes',
+    controles: [
+      hecho('Trampas y señales de plagas', 'mes', '', 'Apunta dónde y avisa a la empresa de control de plagas.'),
+      hecho('Revisión de los equipos de frío', 'mes'),
+      { tipo: 'temperatura', nombre: 'Termómetro en agua con hielo', minimo: -1, maximo: 1, cada: 'mes', instrucciones: 'Repítelo. Si no marca 0 °C, cambia el termómetro.', nota: 'Con hielo picado y agua tiene que marcar 0 °C' },
+    ],
+  },
+];
+
+export type Paquete = 'inspeccion' | 'gestoria' | 'desperdicio';
+/** Days each download covers at most. Same as `descarga_dias` in the database. */
+export const DESCARGA_DIAS = (paquete: Paquete, buscando = false) => (paquete === 'desperdicio' || (paquete === 'inspeccion' && buscando) ? 400 : 100);

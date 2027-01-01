@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { AJUSTES, LIMITES } from '../supabase/functions/_shared/reglas.ts';
+import { AJUSTES, DESCARGA_DIAS, LIMITES } from '../supabase/functions/_shared/reglas.ts';
 import { admin, ANON, cliente, URL } from './local.mjs';
 
 let a, b;
@@ -685,4 +685,132 @@ test('los datos de un periodo cuadran con sus entregas', async () => {
   assert.equal((await ver({}, c.marta)).entregas, 0, 'store staff get no figures');
   const ajena = await ver({ en_tienda: c.centro }, a.ana);
   assert.deepEqual([ajena.entregas, ajena.tirado, ajena.productos], [0, 0, []], 'another chain');
+});
+
+const mide = (x) => ({ id: randomUUID(), sustituye: null, tienda_id: null, tipo: 'temperatura', nombre: 'Lácteos', instrucciones: '', minimo: null, maximo: 8, cada: 'dia', veces: 2, dias: [1, 2, 3, 4, 5, 6, 7], ...x });
+const anota = (control, x) => ({ id: randomUUID(), control_id: control.id, entrega_id: null, corrige: null, valor: null, bien: null, accion: null, nota: '', at: new Date().toISOString(), fotos: [], ...x });
+
+test('los controles los pone la oficina y cambiarlos no toca lo anotado', async () => {
+  const c = await cliente('controles');
+  const uno = mide({ tienda_id: c.centro });
+  assert.ok((await c.marta.rpc('guardar_controles', { p: [uno] })).error, 'the store does not set its own');
+  assert.ok((await a.ana.rpc('guardar_controles', { p: [uno] })).error, 'nor does another chain');
+  for (let i = 0; i < 2; i++) assert.equal((await c.ana.rpc('guardar_controles', { p: [uno] })).error, null);
+  const r = anota(uno, { valor: 7 });
+  assert.equal((await c.marta.rpc('guardar_registro', { p: r })).error, null);
+
+  const dos = mide({ sustituye: uno.id, tienda_id: c.norte, maximo: 5 });
+  for (let i = 0; i < 2; i++) assert.equal((await c.ana.rpc('guardar_controles', { p: [dos] })).error, null);
+  const { data: filas } = await c.ana.from('controles').select('id, serie, tienda_id, maximo, hasta').order('hasta', { nullsFirst: false });
+  assert.deepEqual(filas.map((f) => [f.id, f.serie, f.tienda_id, Number(f.maximo), f.hasta !== null]), [[uno.id, uno.id, c.centro, 8, true], [dos.id, uno.id, c.centro, 5, false]]);
+  assert.match((await c.ana.rpc('guardar_controles', { p: [mide({ sustituye: uno.id })] })).error.message, /otra persona/);
+  // Written down without coverage before the change arrived: it goes by the limit it was seen with.
+  const tarde = anota(uno, { valor: 7 });
+  assert.equal((await c.marta.rpc('guardar_registro', { p: tarde })).error, null);
+  assert.deepEqual((await c.marta.from('registros').select('bien')).data, [{ bien: true }, { bien: true }]);
+  assert.deepEqual((await c.luis.from('controles').select('id')).data, [], 'the other store does not see them');
+
+  assert.ok((await c.marta.rpc('quitar_control', { control: dos.id })).error);
+  assert.equal((await c.ana.rpc('quitar_control', { control: dos.id })).error, null);
+  assert.equal((await c.ana.from('controles').select('id').is('hasta', null)).data.length, 0);
+  assert.ok((await c.ana.rpc('guardar_controles', { p: [mide({ tienda_id: c.centro, minimo: 9 })] })).error, 'a limit nothing can meet');
+});
+
+test('un registro no se cambia ni se borra: se corrige al lado, y un fallo lo mira otra persona', async () => {
+  const c = await cliente('registros');
+  const k = mide({ tienda_id: c.centro });
+  const hecho = mide({ tienda_id: c.centro, tipo: 'hecho', nombre: 'Suelos', maximo: null, veces: 1 });
+  await c.ana.rpc('guardar_controles', { p: [k, hecho] });
+  const malo = anota(k, { valor: 9.44, bien: true, accion: 'mover', at: new Date(Date.now() + 9e6).toISOString(), fotos: [{ id: randomUUID(), tipo: 'control', ruta: `${c.cadena.id}/${c.centro}/x.jpg` }] });
+  for (let i = 0; i < 2; i++) assert.equal((await c.marta.rpc('guardar_registro', { p: malo })).error, null);
+  const ver = async (cual) => (await c.marta.from('registros').select('*, fotos(tipo)').eq('id', cual).single()).data;
+  const m = await ver(malo.id);
+  assert.deepEqual([Number(m.valor), m.bien, m.accion, m.fotos], [9.4, false, 'mover', [{ tipo: 'control' }]], 'the limit decides, not the phone');
+  assert.ok(Date.parse(m.ocurrido_at) <= Date.now() + 2_000, 'nothing is written in the future');
+
+  assert.ok((await c.luis.rpc('guardar_registro', { p: anota(k, { valor: 3 }) })).error, 'another store');
+  assert.ok((await c.ana.rpc('guardar_registro', { p: anota(k, { valor: 3 }) })).error, 'the office is not there to see it');
+  for (const x of [{}, { valor: 400 }]) assert.ok((await c.marta.rpc('guardar_registro', { p: anota(k, x) })).error);
+  assert.ok((await c.marta.rpc('guardar_registro', { p: anota(hecho) })).error, 'done or not has to be said');
+  for (const op of [c.marta.from('registros').update({ valor: 3 }).eq('id', malo.id), c.marta.from('registros').delete().eq('id', malo.id), c.ana.from('controles').delete().eq('id', k.id)]) assert.ok((await op).error);
+
+  assert.ok((await c.marta.rpc('guardar_registro', { p: anota(k, { valor: 4, corrige: malo.id }) })).error, 'without saying why');
+  const arreglo = anota(k, { valor: 4, corrige: malo.id, nota: 'Leí mal' });
+  assert.equal((await c.ana.rpc('guardar_registro', { p: arreglo })).error, null);
+  const n = await ver(arreglo.id);
+  assert.deepEqual([n.ocurrido_at, n.bien, n.corrige], [m.ocurrido_at, true, malo.id], 'it talks about the same moment');
+  assert.equal(Number((await ver(malo.id)).valor), 9.4);
+
+  const mirar = (quien, registro) => quien.rpc('revisar_registro', { registro, nota: 'Visto' });
+  assert.ok((await mirar(c.marta, malo.id)).error, 'nobody signs their own');
+  const { data: perfiles } = await admin.from('perfiles').select('id, nombre').eq('cadena_id', c.cadena.id);
+  const marta = perfiles.find((x) => x.nombre === 'Marta').id;
+  await admin.from('perfiles').update({ rol: 'encargado' }).eq('id', marta);
+  assert.ok((await mirar(c.marta, malo.id)).error, 'not even running the store');
+  assert.ok((await mirar(a.ana, malo.id)).error);
+  assert.equal((await mirar(c.ana, malo.id)).error, null);
+  assert.equal((await ver(malo.id)).revision, 'Visto');
+
+  const cierre = (quien, d) => quien.rpc('marcar_cierre', { p: { tienda_id: c.centro, dia: d, cerrada: true } });
+  assert.ok((await cierre(c.luis, dia(-1))).error);
+  assert.ok((await cierre(c.marta, dia(3))).error, 'a day that has not come');
+  for (let i = 0; i < 2; i++) assert.equal((await cierre(c.marta, dia(-1))).error, null);
+  assert.equal((await c.marta.from('cierres').select('dia')).data.length, 1);
+});
+
+test('cada uno descarga lo suyo, sin importes para la tienda', async () => {
+  const c = await cliente('descarga');
+  const e = entrega({ proveedor: 'Lácteos Coval', numero: 'LC 77', impuestos: [{ tipo: 4, base: 240, cuota: 9.6 }], total: 249.6, lineas: [linea({ nombre: 'Yogur', lote: 'Y-1', caducidad: dia(2), contado: 8 }), linea({ nombre: 'Leche', lote: 'L-2', caducidad: dia(3) })] });
+  const otra = entrega({ proveedor: 'Huertas', numero: 'H1', lineas: [linea({ nombre: 'Tomate', lote: 'T-1', importe: null, precio: null })] });
+  for (const x of [e, otra]) assert.equal((await guardar(c.marta, x)).error, null);
+  const da = { id: randomUUID(), tarea_id: null, linea_id: e.lineas[0].id, lote_id: null, cuantas: 3, en: 'cajas', que: 'donar', descuento: null, entidad: 'Banco de Alimentos', at: new Date().toISOString() };
+  assert.equal((await c.marta.rpc('responder_lote', { p: da })).error, null);
+  const { data: [prov] } = await admin.from('proveedores').select('id, nombre').eq('cadena_id', c.cadena.id).eq('nombre', 'Lácteos Coval');
+  assert.ok((await c.marta.rpc('guardar_proveedor', { p: { id: prov.id, nif: 'x' } })).error, 'only the office');
+  assert.equal((await c.ana.rpc('guardar_proveedor', { p: { id: prov.id, correo: 'a@example.com', nif: 'b123', direccion: 'Calle 1' } })).error, null);
+  assert.equal((await c.ana.rpc('guardar_proveedor', { p: { id: prov.id, correo: 'b@example.com' } })).error, null);
+  assert.deepEqual((await c.ana.from('proveedores').select('email, nif, direccion').eq('id', prov.id).single()).data, { email: 'b@example.com', nif: 'B123', direccion: 'Calle 1' }, 'what is not sent stays');
+  const k = mide({ tienda_id: c.centro });
+  await c.ana.rpc('guardar_controles', { p: [k] });
+  await c.marta.rpc('guardar_registro', { p: anota(k, { valor: 9, accion: 'tirar', entrega_id: e.id }) });
+
+  const baja = (quien, paquete, x = {}) => quien.rpc('descarga', { paquete, desde: dia(-2), hasta: dia(1), en_tienda: c.centro, ...x });
+  const { data: d, error } = await baja(c.ana, 'inspeccion');
+  assert.equal(error, null);
+  assert.deepEqual(d.recibido.map((l) => [l.proveedor, l.direccion, l.nombre, l.lote, l.cuantas]).sort(), [['Huertas', '', 'Tomate', 'T-1', 10], ['Lácteos Coval', 'Calle 1', 'Leche', 'L-2', 10], ['Lácteos Coval', 'Calle 1', 'Yogur', 'Y-1', 8]].sort());
+  assert.deepEqual(d.salidas.map((s) => [s.nombre, s.lote, s.que, s.cuantas, s.detalle]), [['Yogur', 'Y-1', 'donar', 3, 'Banco de Alimentos']]);
+  assert.deepEqual([d.controles.length, d.registros.length, d.registros[0].numero, Object.values(d.personas)], [1, 1, 'LC 77', ['Marta']]);
+  assert.ok(!/importe|euros|precio|total|coste/.test(JSON.stringify(d)), 'no amounts');
+  for (const texto of ['lacteos', 'LC77', 'y1', 'yogur']) {
+    const { data: t } = await baja(c.ana, 'inspeccion', { texto });
+    assert.ok(t.recibido.some((l) => l.lote === 'Y-1') && !t.recibido.some((l) => l.lote === 'T-1'), texto);
+    assert.deepEqual([t.salidas.length, t.registros.length, t.controles.length], [1, 0, 0], texto);
+  }
+
+  const { data: g } = await baja(c.ana, 'gestoria', { en_tienda: null });
+  const de = (n) => g.entregas.find((x) => x.numero === n);
+  assert.deepEqual([de('LC 77').nif, de('LC 77').total, de('LC 77').impuestos[0].cuota, de('LC 77').completo, de('H1').completo, g.tienda], ['B123', 249.6, 9.6, true, false, 'Todas las tiendas']);
+  const { data: w } = await baja(c.ana, 'desperdicio');
+  assert.deepEqual(w.movimientos.map((m) => [m.que, m.euros, m.cuantas, m.kilos, m.detalle]), [['donado', 36, 3, 12, 'Banco de Alimentos']]);
+
+  for (const p of ['inspeccion', 'gestoria', 'desperdicio']) assert.ok((await baja(c.marta, p)).error, `staff: ${p}`);
+  const { data: marta } = await admin.from('perfiles').update({ rol: 'encargado' }).eq('cadena_id', c.cadena.id).eq('nombre', 'Marta').select('id');
+  assert.equal(marta.length, 1);
+  assert.equal((await baja(c.marta, 'inspeccion')).error, null, 'whoever runs the store can show it');
+  assert.ok((await baja(c.marta, 'inspeccion', { en_tienda: c.norte })).error);
+  for (const p of ['gestoria', 'desperdicio']) assert.ok((await baja(c.marta, p)).error);
+  assert.ok((await baja(a.ana, 'inspeccion')).error, 'another chain');
+  assert.ok((await baja(c.ana, 'inspeccion', { en_tienda: null })).error, 'it is about one store');
+  assert.ok((await baja(c.ana, 'otra cosa')).error);
+  const anon = createClient(URL, ANON, { auth: { persistSession: false } });
+  assert.ok((await baja(anon, 'gestoria')).error);
+  assert.equal((await admin.from('hechos').select('id').eq('cadena_id', c.cadena.id).eq('tipo', 'descarga')).data.length, 8, 'who downloaded what stays written');
+
+  for (const [p, b] of [['inspeccion', false], ['inspeccion', true], ['gestoria', false], ['desperdicio', false]]) {
+    const n = DESCARGA_DIAS(p, b);
+    assert.equal((await admin.rpc('descarga_dias', { paquete: p, buscando: b })).data, n, 'the phone and the database agree');
+    const x = { hasta: dia(0), texto: b ? 'yogur' : '' };
+    assert.equal((await baja(c.ana, p, { ...x, desde: dia(-n + 1) })).error, null);
+    assert.ok((await baja(c.ana, p, { ...x, desde: dia(-n) })).error);
+  }
 });

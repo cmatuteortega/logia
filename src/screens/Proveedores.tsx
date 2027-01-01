@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Header from '../components/Header';
-import { Aviso, Body, Button, Campo, Estado, Footer, LinkButton, ListRow, Vacio } from '../components/ui';
+import { Aviso, Body, Button, Campo, Estado, Footer, LinkButton, ListRow, Nota, Vacio } from '../components/ui';
 import { useFuente } from '../datos/fuente';
 import type { Proveedor } from '../datos/tipos';
 import { useServidor } from '../hooks/useServidor';
@@ -15,13 +15,13 @@ export default function Proveedores({ onBack, onHecho }: { onBack: () => void; o
 
   if (abierto)
     return (
-      <Correo
+      <Ficha
         proveedor={abierto}
         onBack={() => setAbierto(null)}
         onHecho={() => {
           setAbierto(null);
           void recargar();
-          onHecho('Correo guardado');
+          onHecho('Proveedor guardado');
         }}
       />
     );
@@ -37,7 +37,7 @@ export default function Proveedores({ onBack, onHecho }: { onBack: () => void; o
               <ListRow
                 key={p.id}
                 title={p.nombre}
-                sub={p.correo || undefined}
+                sub={[p.correo, p.nif].filter(Boolean).join(' · ') || undefined}
                 right={!p.correo && <Estado tono="alerta">Sin correo</Estado>}
                 onClick={() => setAbierto(p)}
                 last={i === lista.length - 1}
@@ -51,18 +51,19 @@ export default function Proveedores({ onBack, onHecho }: { onBack: () => void; o
   );
 }
 
-function Correo({ proveedor, onBack, onHecho }: { proveedor: Proveedor; onBack: () => void; onHecho: () => void }) {
-  const { guardarCorreo } = useFuente();
-  const [correo, setCorreo] = useState(proveedor.correo);
+function Ficha({ proveedor, onBack, onHecho }: { proveedor: Proveedor; onBack: () => void; onHecho: () => void }) {
+  const { guardarProveedor } = useFuente();
+  const [p, setP] = useState(proveedor);
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState(false);
-  const limpio = correo.trim();
+  const limpio = { id: p.id, correo: p.correo.trim(), nif: p.nif.trim().toUpperCase(), direccion: p.direccion.trim() };
+  const igual = limpio.correo === proveedor.correo && limpio.nif === proveedor.nif && limpio.direccion === proveedor.direccion;
 
   const guardar = async () => {
     setGuardando(true);
     setFallo(false);
     try {
-      await guardarCorreo(proveedor.id, limpio);
+      await guardarProveedor(limpio);
       return onHecho();
     } catch {
       setFallo(true);
@@ -74,11 +75,14 @@ function Correo({ proveedor, onBack, onHecho }: { proveedor: Proveedor; onBack: 
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <Header onBack={onBack} title={proveedor.nombre} sub="Las reclamaciones salen con este correo puesto" />
       <Body>
-        <Campo label="Correo del proveedor" type="email" inputMode="email" value={correo} onChange={setCorreo} />
+        <Campo label="Correo del proveedor" type="email" inputMode="email" value={p.correo} onChange={(correo) => setP({ ...p, correo })} />
+        <Campo label="NIF" value={p.nif} onChange={(t) => setP({ ...p, nif: t.slice(0, 20) })} />
+        <Campo label="Dirección" value={p.direccion} onChange={(t) => setP({ ...p, direccion: t.slice(0, 200) })} />
+        <Nota>El NIF sale en el Excel de la gestoría. La dirección, en lo que se descarga para una inspección: hace falta para la carne, el pescado, los huevos y los lácteos.</Nota>
         {fallo && <Aviso tono="alerta" titulo="No se ha podido guardar">Comprueba la conexión y vuelve a intentarlo.</Aviso>}
       </Body>
       <Footer>
-        <Button onClick={() => void guardar()} disabled={guardando || limpio === proveedor.correo || !valido(limpio)} style={{ flex: 1 }}>
+        <Button onClick={() => void guardar()} disabled={guardando || igual || !valido(limpio.correo)} style={{ flex: 1 }}>
           {guardando ? 'Guardando…' : 'Guardar'}
         </Button>
       </Footer>

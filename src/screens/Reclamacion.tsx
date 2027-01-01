@@ -75,7 +75,7 @@ export default function Reclamacion({ caso, onBack, onHecho, onConfirmar, onRece
     setError(null);
     let texto: string;
     try {
-      if (caso.proveedor_id && correo.trim() !== caso.correo) await fuente.guardarCorreo(caso.proveedor_id, correo.trim());
+      if (caso.proveedor_id && correo.trim() !== caso.correo) await fuente.guardarProveedor({ id: caso.proveedor_id, correo: correo.trim() });
       texto = await conDireccion(cuerpo);
     } catch (e) {
       setError(porQue(e, 'No se ha podido preparar el correo. Comprueba la conexión.'));

@@ -1,6 +1,8 @@
 // Paths that do not need the AI: a delivery written by hand without coverage from beginning to
 // end, the office changing its rules and its people, and the demo, which must never touch the server.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { strFromU8, unzipSync } from 'fflate';
 import { readBarcodes } from 'zxing-wasm/reader';
 import { admin, cliente } from './local.mjs';
 import { abrir, hasta, paso, recorrido } from './navegador.mjs';
@@ -113,6 +115,7 @@ await recorrido(async () => {
   await o.page.getByLabel('Correo del proveedor').fill('pan@');
   assert.ok(await o.page.getByRole('button', { name: 'Guardar', exact: true }).isDisabled());
   await o.page.getByLabel('Correo del proveedor').fill('pan@example.com');
+  await o.page.getByLabel('NIF').fill('b12345678');
   await o.boton('Guardar', { exact: true });
   await o.page.getByRole('button', { name: /^Panadería Sol pan@example.com/ }).waitFor();
   await o.captura('31-proveedores');
@@ -130,6 +133,84 @@ await recorrido(async () => {
   await m.boton('Registrar rotura', { exact: true });
   await hasta(async () => (await deCentro('roturas')).some((r) => r.cajas === 2 && r.estado === 'aprobada'), 'la rotura aprobada sola');
   paso('la oficina cambia las reglas y la tienda trabaja con ellas');
+
+  // ---- The checks of the food safety plan ----------------------------------
+  const descarga = async (t) => {
+    const [d] = await Promise.all([t.page.waitForEvent('download'), t.page.getByRole('button', { name: 'Descargar', exact: true }).last().click()]);
+    return { nombre: d.suggestedFilename(), datos: new Uint8Array(await readFile(await d.path())) };
+  };
+  await o.boton(/^Controles de las tiendas/);
+  await o.boton('Tienda', { exact: true });
+  await o.boton('Centro', { exact: true });
+  await o.boton('Añadir controles');
+  for (const x of ['Lácteos y charcutería envasada', 'Congelados', 'Suelos y superficies de trabajo']) await o.page.getByText(x, { exact: true }).click();
+  await o.captura('37-controles-elegir');
+  await o.boton('Añadir 3');
+  await o.boton(/^Lácteos y charcutería envasada/);
+  await o.page.getByLabel('Qué se mira').fill('Cámara de lácteos');
+  await o.page.getByLabel('Máximo (°C)').fill('6,5');
+  await o.boton('Quitar · Veces al día');
+  await o.boton('Guardar', { exact: true });
+  await o.ver('Hasta 6,5 °C · una vez al día');
+  await o.captura('38-controles-oficina');
+  await o.atras();
+  assert.deepEqual((await deCentro('controles')).filter((k) => !k.hasta).map((k) => k.nombre).sort(), ['Congelados', 'Cámara de lácteos', 'Suelos y superficies de trabajo']);
+
+  await m.page.reload();
+  await m.boton(/^Controles/);
+  await m.cortar();
+  await m.boton(/^Cámara de lácteos/);
+  await m.page.getByLabel('Temperatura').fill('9,5');
+  await m.ver('Fuera de límite: hasta 6,5 °C');
+  assert.ok(await m.page.getByRole('button', { name: 'Guardar', exact: true }).isDisabled(), 'it has to say what was done');
+  await m.boton('Qué has hecho');
+  await m.boton('Mover el producto a otro sitio');
+  await m.boton('Fotografiar el control');
+  await m.foto();
+  await m.page.getByAltText('Foto del control').waitFor();
+  await m.captura('39-control-mal');
+  await m.boton('Guardar', { exact: true });
+  await m.boton(/^Congelados/);
+  await m.page.getByLabel('Temperatura').fill('-19');
+  await m.ver('Dentro del límite');
+  await m.boton('Guardar', { exact: true });
+  await m.ver('−19 °C');
+  await m.boton(/^Cámara de lácteos/);
+  await m.ver('Falta que lo mire el encargado o la oficina');
+  await m.atras();
+  assert.equal((await deCentro('registros')).length, 0);
+  await m.volver();
+  await hasta(async () => (await deCentro('registros')).length === 2, 'los controles anotados sin cobertura');
+  const [malo] = (await deCentro('registros', '*, fotos(tipo)')).filter((r) => !r.bien);
+  assert.deepEqual([Number(malo.valor), malo.accion, malo.fotos], [9.5, 'mover', [{ tipo: 'control' }]]);
+  assert.equal(await m.page.getByRole('button', { name: 'Descargar' }).count(), 0, 'staff do not download');
+  paso('la oficina pone los controles y la tienda los anota sin cobertura');
+
+  const j = await abrir({ persona: c.personas[2] });
+  await j.boton(/^Cámara de lácteos: 9,5 °C/);
+  await j.page.getByAltText('Foto del control').first().waitFor();
+  await j.page.getByLabel('Qué has comprobado (opcional)').fill('Ya enfría');
+  await j.captura('40-control-oficina');
+  await j.boton('Lo he mirado');
+  await hasta(async () => (await deCentro('registros')).some((r) => r.revision === 'Ya enfría'), 'la revisión del control');
+  await j.boton(/^Histórico y datos/);
+  await j.boton('Descargar', { exact: true });
+  assert.ok(await j.page.getByRole('button', { name: 'Elige una tienda' }).isDisabled());
+  await j.boton('Tienda', { exact: true });
+  await j.boton('Centro', { exact: true });
+  const pdf = await descarga(j);
+  assert.match(pdf.nombre, /^alba-inspeccion_Centro_.*\.pdf$/);
+  assert.equal(strFromU8(pdf.datos.subarray(0, 5)), '%PDF-');
+  await j.captura('41-descargar');
+  await j.boton('Gestoría', { exact: true });
+  await j.page.getByText('Con las fotos de los albaranes').click();
+  const zip = await descarga(j);
+  const [libro] = Object.entries(unzipSync(zip.datos)).filter(([k]) => k.endsWith('.xlsx'));
+  const hoja = strFromU8(unzipSync(libro[1])['xl/worksheets/sheet1.xml']);
+  assert.ok(hoja.includes('Panadería Sol') && hoja.includes('B12345678'));
+  await j.boton('Desperdicio', { exact: true });
+  assert.match((await descarga(j)).nombre, /^alba-desperdicio.*\.xlsx$/);
+  paso('la oficina mira el fallo y descarga los tres paquetes');
 
   // ---- And who works there -------------------------------------------------
   await o.boton(/^Equipo y tarjetas/);
@@ -248,6 +329,16 @@ await recorrido(async () => {
   await d.boton('Añadir · Aprobar solas');
   await d.boton('Guardar ajustes');
   await d.ver('Ajustes guardados');
+  await d.atras();
+  await d.boton(/^Controles/);
+  await d.ver('Sin anotar');
+  await d.captura('42-demo-controles');
+  await d.boton('Descargar', { exact: true });
+  assert.match((await descarga(d)).nombre, /^alba-inspeccion_Muelle-3/);
+  await d.ver('Descargado con datos de ejemplo');
+  await d.atras();
+  await d.atras();
+  await d.boton('Ajustes');
   await d.boton(/^Equipo y tarjetas/);
   await d.boton('Añadir a alguien');
   await d.page.getByLabel('Nombre').fill('Nuria');

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { LIMITES, type Ajustes as TAjustes, type Control, type Revisa } from '../../supabase/functions/_shared/reglas';
 import Header from '../components/Header';
-import { IconConductor, IconEquipo } from '../components/icons';
+import { IconConductor, IconControles, IconEquipo } from '../components/icons';
 import { StepperRow } from '../components/Stepper';
-import { Aviso, Body, Button, Footer, ListRow, Marca, SectionTitle, Segmented } from '../components/ui';
+import { Aviso, Body, Button, Footer, ListRow, Marca, Nota, SectionTitle, Segmented } from '../components/ui';
 import { useFuente } from '../datos/fuente';
 
 const CONTROL: Record<Control, [string, string]> = {
@@ -21,14 +21,14 @@ const Grupo = ({ titulo, nota, children }: { titulo: string; nota?: string; chil
   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
     <SectionTitle>{titulo}</SectionTitle>
     {children}
-    {nota && <div style={{ font: '400 13px/1.4 var(--font-sans)', color: 'var(--muted-foreground)' }}>{nota}</div>}
+    {nota && <Nota>{nota}</Nota>}
   </div>
 );
 
-type Props = { onBack: () => void; onEquipo: () => void; onProveedores: () => void; onHecho: (msg: string) => void };
+type Props = { onBack: () => void; onEquipo: () => void; onProveedores: () => void; onControles: () => void; onHecho: (msg: string) => void };
 
 /** The rules of the chain. The database is the one that applies them. */
-export default function Ajustes({ onBack, onEquipo, onProveedores, onHecho }: Props) {
+export default function Ajustes({ onBack, onEquipo, onProveedores, onControles, onHecho }: Props) {
   const { datos, usuario, cola, guardarAjustes } = useFuente();
   // Only what was touched here, so what somebody else changes meanwhile still shows.
   const [cambios, setCambios] = useState<Partial<TAjustes>>({});
@@ -71,7 +71,8 @@ export default function Ajustes({ onBack, onEquipo, onProveedores, onHecho }: Pr
 
         <div>
           <ListRow lead={<Marca><IconEquipo /></Marca>} title="Equipo y tarjetas" sub="Quién entra en la app, y sus tarjetas" onClick={onEquipo} />
-          <ListRow lead={<Marca><IconConductor /></Marca>} title="Proveedores" sub="A qué correo se les reclama" onClick={onProveedores} last />
+          <ListRow lead={<Marca><IconConductor /></Marca>} title="Proveedores" sub="Su correo para reclamar, su NIF y su dirección" onClick={onProveedores} />
+          <ListRow lead={<Marca><IconControles /></Marca>} title="Controles de las tiendas" sub="Temperaturas, limpieza y lo demás de tu plan APPCC" onClick={onControles} last />
         </div>
 
         <Grupo titulo="Qué pide Alba al recibir" nota={CONTROL[a.control][1]}>

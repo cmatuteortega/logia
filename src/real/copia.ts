@@ -1,7 +1,7 @@
 // Local copy of what the server knows. Deliveries, products, breakages and counts are brought
 // by their last change, so a refresh costs little; the rest is short and comes whole.
 import { AJUSTES } from '../../supabase/functions/_shared/reglas';
-import type { Ajustes, Base, Caso, Entrega, Esperada, FilaPanel, FotoRef, Linea, Lote, ProductoBase, Recuento, Relevo, RespuestaCaso, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
+import type { Ajustes, Base, Caso, Cierre, ControlTienda, Entrega, Esperada, FilaPanel, FotoRef, Linea, Lote, ProductoBase, Recuento, Registro, Relevo, RespuestaCaso, Rotura, Subida, Tarea, Usuario } from '../datos/tipos';
 import { guardar, una } from './almacen';
 import { db } from './supabase';
 
@@ -15,12 +15,12 @@ const SOLAPE_MS = 120_000;
 const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
 
 export const VACIA: Base = {
-  entregas: [], productos: [], roturas: [], recuentos: [], lotes: [], tareas: [], relevos: [], esperadas: [], casos: [], subidas: [], panel: [], ajustes: AJUSTES, tiendas: {}, personas: {},
+  entregas: [], productos: [], roturas: [], recuentos: [], lotes: [], tareas: [], relevos: [], controles: [], registros: [], cierres: [], esperadas: [], casos: [], subidas: [], panel: [], ajustes: AJUSTES, tiendas: {}, personas: {},
 };
 
 const FOTOS = 'fotos(id, tipo, ruta, linea_id)';
 
-type Delta = 'entregas' | 'productos' | 'roturas' | 'recuentos' | 'lotes' | 'tareas' | 'relevos';
+type Delta = 'entregas' | 'productos' | 'roturas' | 'recuentos' | 'lotes' | 'tareas' | 'relevos' | 'controles' | 'registros' | 'cierres';
 const SELECT: Record<Delta, string> = {
   entregas: `id, tienda_id, proveedor, numero, fecha, palets, marcada, impuestos, total, estado, rev, iniciada_at, cerrada_at, creada_por, cambiada_at,
     lineas(id, orden, producto_id, nombre, ean, lote, caducidad, unidad, uds_caja, fresco, esperado, kilos, precio, importe, confianza,
@@ -29,15 +29,20 @@ const SELECT: Record<Delta, string> = {
   roturas: `id, tienda_id, origen, producto_id, entrega_id, linea_id, nombre, motivo, cajas, observaciones, estado, creada_por, ocurrida_at, cambiada_at, ${FOTOS}`,
   recuentos: 'id, tienda_id, producto_id, cajas, en, ocurrido_at, cambiada_at',
   lotes: 'id, tienda_id, producto_id, nombre, lote, caducidad, uds_caja, cuantas, en, ocurrido_at, cambiada_at',
-  tareas: 'id, tienda_id, linea_id, lote_id, producto_id, producto, motivo, caducidad, dia, estado, quedan, en, uds_caja, accion, descuento, hecha_at, cambiada_at',
+  tareas: 'id, tienda_id, linea_id, lote_id, producto_id, producto, motivo, caducidad, dia, estado, quedan, en, uds_caja, accion, descuento, entidad, hecha_at, cambiada_at',
   relevos: 'id, tienda_id, texto, creado_por, ocurrido_at, visto_por, cambiada_at',
+  controles: 'id, tienda_id, serie, tipo, nombre, instrucciones, minimo, maximo, cada, veces, dias, desde, hasta, cambiada_at',
+  registros: `id, tienda_id, control_id, entrega_id, valor, bien, accion, nota, corrige, creado_por, ocurrido_at, recibido_at, revisado_por, revisado_at, revision, cambiada_at, ${FOTOS}`,
+  cierres: 'id, tienda_id, dia, cerrada, creado_por, cambiada_at',
 };
+/** What a day was judged by can be as old as the chain, and there is little of it. */
+const ENTERAS: Delta[] = ['productos', 'controles'];
 
 type Fila = { id: string; cambiada_at: string };
 
 async function cambios(tabla: Delta, desde: string | undefined): Promise<Fila[]> {
   const filas: Fila[] = [];
-  const inicio = desde ? new Date(Date.parse(desde) - SOLAPE_MS).toISOString() : tabla === 'productos' ? '1970-01-01' : hace(tabla === 'lotes' || tabla === 'tareas' ? FECHAS_DIAS : GUARDA_DIAS);
+  const inicio = desde ? new Date(Date.parse(desde) - SOLAPE_MS).toISOString() : ENTERAS.includes(tabla) ? '1970-01-01' : hace(tabla === 'lotes' || tabla === 'tareas' ? FECHAS_DIAS : GUARDA_DIAS);
   for (;;) {
     const q = db.from(tabla).select(SELECT[tabla]);
     // The ones of a delivery come inside it.
@@ -110,7 +115,7 @@ export async function refrescar(u: Usuario): Promise<void> {
   };
   const nada = Promise.resolve([]);
 
-  const [entregas, productos, roturas, recuentos, lotes, tareas, relevos, esperadas, casos, subidas, panel, ajustes, tiendas, personas] = await Promise.all([
+  const [entregas, productos, roturas, recuentos, lotes, tareas, relevos, controles, registros, cierres, esperadas, casos, subidas, panel, ajustes, tiendas, personas] = await Promise.all([
     cambios('entregas', cursores.entregas),
     cambios('productos', cursores.productos),
     cambios('roturas', cursores.roturas),
@@ -118,6 +123,9 @@ export async function refrescar(u: Usuario): Promise<void> {
     cambios('lotes', cursores.lotes),
     cambios('tareas', cursores.tareas),
     cambios('relevos', cursores.relevos),
+    cambios('controles', cursores.controles),
+    cambios('registros', cursores.registros),
+    cambios('cierres', cursores.cierres),
     u.tienda_id ? todo<Esperada[]>(db.rpc('entregas_esperadas')) : (nada as Promise<Esperada[]>),
     u.oficina
       ? todo<FilaCaso[]>(db.from('casos').select(`id, entrega_id, estado, importe, sin_precio, plazo, asunto, cuerpo, abono, enviada_at, insistida_at, reclamado,
@@ -134,7 +142,7 @@ export async function refrescar(u: Usuario): Promise<void> {
     todo<{ id: string; nombre: string }[]>(db.from('perfiles').select('id, nombre')),
   ]);
 
-  for (const [t, filas] of Object.entries({ entregas, productos, roturas, recuentos, lotes, tareas, relevos })) {
+  for (const [t, filas] of Object.entries({ entregas, productos, roturas, recuentos, lotes, tareas, relevos, controles, registros, cierres })) {
     const ultima = filas.at(-1)?.cambiada_at;
     if (ultima) cursores[t] = ultima;
   }
@@ -155,6 +163,9 @@ export async function refrescar(u: Usuario): Promise<void> {
       // A copy from before did not bring them by their last change, so it starts over.
       tareas: mezclar(previa?.cursores.tareas ? base.tareas : [], tareas as unknown as Tarea[]).filter((t) => reciente(t, t.dia)),
       relevos: mezclar(base.relevos ?? [], relevos as unknown as Relevo[]).filter((r) => r.ocurrido_at > limite),
+      controles: mezclar(base.controles ?? [], controles as unknown as ControlTienda[]),
+      registros: mezclar(base.registros ?? [], registros as unknown as Registro[]).filter((r) => r.ocurrido_at > limite),
+      cierres: mezclar((base.cierres ?? []) as (Cierre & { id: string })[], cierres as unknown as (Cierre & { id: string })[]),
       esperadas,
       casos: casos.map(aCaso).reverse(),
       subidas: subidas.map(({ entregas: e, ...s }) => ({ ...s, proveedor: e.proveedor })),

@@ -1,12 +1,12 @@
 import AIInputBar from '../components/AIInputBar';
-import { IconAjustes, IconBell, IconChevronRight, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconResumen, IconRevisar, IconRotura } from '../components/icons';
+import { IconAjustes, IconBell, IconChevronRight, IconControles, IconCuenta, IconEscanearBuscar, IconRecepcionar, IconResumen, IconRevisar, IconRotura } from '../components/icons';
 import { ActionRow, Vacio, Cifras, Estado, IconButton, LinkButton, ListRow, SectionTitle, TONO } from '../components/ui';
 import type { Aviso } from '../datos/logica';
 import { euro } from './Semana';
 import type { FilaRecepcion } from './Recepciones';
 import type { Usuario } from '../datos/tipos';
 
-export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | 'historico' | null;
+export type Seccion = 'recepcionar' | 'revisar' | 'roturar' | 'controles' | 'historico' | null;
 
 type Props = {
   usuario: Usuario;
@@ -38,6 +38,9 @@ type Props = {
   onRevisar: () => void;
   onRoturar: () => void;
   onRecepciones: () => void;
+  /** Missing in a store that has none. */
+  onControles?: () => void;
+  controlesCount: number;
   /** Only for whoever runs the chain. */
   onHistorico?: () => void;
   onBuscar: () => void;
@@ -150,13 +153,23 @@ export default function Landing({ menu = false, seccion = null, showAsk = true, 
             desc={p.usuario.tienda_id ? 'Balda, conductor o merma' : 'Por aprobar'}
             count={p.roturaCount}
           />
+          {p.onControles && (
+            <ActionRow
+              current={seccion === 'controles'}
+              onClick={p.onControles}
+              icon={<IconControles size={28} />}
+              title="Controles"
+              desc="Temperaturas, limpieza y lo demás del APPCC"
+              count={p.controlesCount}
+            />
+          )}
           {p.onHistorico && (
             <ActionRow
               current={seccion === 'historico'}
               onClick={p.onHistorico}
               icon={<IconResumen size={28} />}
               title="Histórico y datos"
-              desc="Todas las entregas y lo que suman"
+              desc="Entregas, cifras y descargas"
             />
           )}
         </div>

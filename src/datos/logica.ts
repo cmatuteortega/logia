@@ -1,6 +1,8 @@
 // Everything the screens derive from the data. The demo and the real app share it, so both
 // tell the same story from the same rules.
-import { cantidad, euros, medida } from '../../supabase/functions/_shared/reglas';
+import { cantidad, dentroDeLimite, euros, limiteTexto, medida } from '../../supabase/functions/_shared/reglas';
+import { controlDe, faltan, huecosDe, porMirar, puedeMirar, rondaDe, valorTexto } from './controles';
+import { diaMadrid, hoyIso, masDias } from './dias';
 import type { EstadoCola } from './fuente';
 import type { Ajustes, Base, Caso, Datos, Entrega, Linea, Medida, Operacion, Producto, ProductoBase, Relevo, Resultado, Rotura, Tarea, Tono, Usuario } from './tipos';
 
@@ -23,7 +25,7 @@ export const mesTexto = (mes: string) => {
 };
 /** "2026-08-05" as printed on a label. */
 export const cadTexto = (iso: string | null) => (iso ? iso.split('-').reverse().join('/').replace(/\/20(\d\d)$/, '/$1') : '');
-export const hoyIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
+export { hoyIso };
 const diasHasta = (iso: string) => Math.round((Date.parse(iso) - Date.parse(hoyIso())) / 86_400_000);
 
 /** "Falta 1", "Sobran 3"… */
@@ -166,6 +168,24 @@ function aplicar(d: Base, op: Operacion, u: Usuario): Base {
       return d.relevos.some((r) => r.id === a.p.id) ? d : { ...d, relevos: [{ ...a.p, tienda_id: u.tienda_id, creado_por: u.id, visto_por: null }, ...d.relevos] };
     case 'ver_relevo':
       return { ...d, relevos: d.relevos.map((r) => (r.id === a.relevo ? { ...r, visto_por: r.visto_por ?? u.id } : r)) };
+    case 'guardar_registro': {
+      const { at, ...p } = a.p;
+      const c = d.controles.find((x) => x.id === p.control_id);
+      if (!c || d.registros.some((r) => r.id === p.id)) return d;
+      const bien = c.tipo === 'temperatura' ? dentroDeLimite(c, p.valor) : p.bien;
+      const corregido = d.registros.find((r) => r.id === p.corrige);
+      return {
+        ...d,
+        registros: [...d.registros, {
+          ...p, tienda_id: c.tienda_id, bien, accion: bien ? null : p.accion, entrega_id: corregido?.entrega_id ?? p.entrega_id, creado_por: u.id, ocurrido_at: corregido?.ocurrido_at ?? at,
+          recibido_at: null, revisado_por: null, revisado_at: null, revision: '',
+        }],
+      };
+    }
+    case 'revisar_registro':
+      return { ...d, registros: d.registros.map((r) => (r.id === a.registro && !r.revisado_at ? { ...r, revisado_por: u.id, revisado_at: op.creada_at, revision: a.nota } : r)) };
+    case 'marcar_cierre':
+      return { ...d, cierres: [...d.cierres.filter((c) => c.tienda_id !== a.p.tienda_id || c.dia !== a.p.dia), { ...a.p, creado_por: u.id }] };
     case 'responder_lote':
       return respondido(d, a.p, u);
     case 'guardar_producto': {
@@ -199,7 +219,7 @@ function respondido(d: Base, p: Operacion['args'], u: Usuario): Base {
   if (d.tareas.some((x) => x.id === p.id) || (t && t.estado !== 'pendiente') || (!t && p.cuantas === null)) return d;
   const dicho = {
     estado: p.cuantas === null ? ('saltada' as const) : ('hecha' as const),
-    quedan: p.cuantas, en: p.en, accion: p.cuantas ? p.que : 'nada', descuento: p.que === 'rebajar' ? p.descuento : null, hecha_at: p.at,
+    quedan: p.cuantas, en: p.en, accion: p.cuantas ? p.que : 'nada', descuento: p.que === 'rebajar' ? p.descuento : null, entidad: p.que === 'donar' ? p.entidad ?? '' : '', hecha_at: p.at,
   };
   if (t) return { ...d, tareas: d.tareas.map((x) => (x === t ? { ...x, ...dicho } : x)) };
   const v = lotesDe({ ...d, tareas: [] }).find((x) => x.clave === (p.lote_id ?? p.linea_id));
@@ -287,7 +307,6 @@ const CORTA_DIAS = 6;
 /** An expired lot nobody has said anything about is given up after this long. */
 const OLVIDAR_DIAS = 7;
 
-const diaMadrid = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' });
 const claveDe = (t: { lote_id: string | null; linea_id: string | null }) => t.lote_id ?? t.linea_id!;
 
 /** A lot nobody has settled yet, wherever its date came from. */
@@ -399,7 +418,8 @@ export const RECORDAR_DIAS = 3;
 
 export type Destino =
   | { s: 'cola' | 'revisar' | 'relevo' | 'semana' }
-  | { s: 'recepcion' | 'rotura' | 'caso' | 'tarea' | 'producto' | 'lineas'; id: string }
+  | { s: 'controles'; tienda: string }
+  | { s: 'recepcion' | 'registro' | 'rotura' | 'caso' | 'tarea' | 'producto' | 'lineas'; id: string }
   | { s: 'diferencia'; id: string; linea: string };
 
 /** `porHacer`: somebody has to do something about it, so it is also on the first screen. */
@@ -413,7 +433,7 @@ export const relevosNuevos = (d: Datos, u: Usuario): Relevo[] =>
   d.relevos.filter((r) => !r.visto_por && r.creado_por !== u.id && r.tienda_id === u.tienda_id).sort((a, b) => b.ocurrido_at.localeCompare(a.ocurrido_at));
 
 /** What there is to know, in the order it should be dealt with: what is stuck, what the last shift
- *  left, what is half done, what must leave the shelf, and then the decisions. */
+ *  left, what is half done, what must leave the shelf, what was out of its limits, and then the decisions. */
 export function avisos(d: Datos, u: Usuario, cola: EstadoCola): Aviso[] {
   const out: Aviso[] = [];
   const hacer = (a: Omit<Aviso, 'porHacer'>) => out.push({ ...a, porHacer: true });
@@ -444,7 +464,40 @@ export function avisos(d: Datos, u: Usuario, cola: EstadoCola): Aviso[] {
   for (const { lote: v, detalle } of cads)
     // Whether anything is left of the rest is not known: they wait in Revisar.
     if (v.dias < 0 && (v.tarea || v.ultima)) hacer({ id: `caducado-${v.clave}-${v.tarea?.id ?? ''}`, titulo: `Retirar ${v.nombre}`, texto: `${diasTexto(v.dias)} · ${detalle}`, hora: 'hoy', tono: 'alerta', ir: { s: 'tarea', id: v.clave } });
-    else if (v.tarea) hacer({ id: `tarea-${v.tarea.id}`, titulo: `¿Cuántas quedan de ${v.nombre}?`, texto: `${diasTexto(v.dias)} · ${detalle}`, hora: 'hoy', tono: v.dias <= 1 ? 'alerta' : 'neutro', ir: { s: 'tarea', id: v.clave } });
+
+  // Out of its limits, and nobody in charge has looked at what was done. One line per store.
+  const malos = porMirar(d).filter((r) => puedeMirar(u, r));
+  for (const tienda of new Set(malos.map((r) => r.tienda_id))) {
+    const [r, ...mas] = malos.filter((x) => x.tienda_id === tienda);
+    const c = controlDe(d, r);
+    if (!c) continue;
+    hacer({
+      id: `control-${r.id}-${mas.length}`, titulo: mas.length ? `${mas.length + 1} controles fuera de límite` : `${c.nombre}: ${c.tipo === 'temperatura' ? valorTexto(c, r) : r.bien ? 'corregido' : 'sin hacer'}`,
+      texto: [mas.length ? `El último, ${c.nombre}` : limiteTexto(c), !mas.length && d.personas[r.creado_por] && `lo anotó ${d.personas[r.creado_por]}`, enSuTienda(tienda)].filter(Boolean).join(' · '),
+      hora: esHoy(r.ocurrido_at) ? hora(r.ocurrido_at) : diaTexto(r.ocurrido_at), tono: 'alerta', ir: mas.length ? { s: 'controles', tienda } : { s: 'registro', id: r.id },
+    });
+  }
+
+  for (const { lote: v, detalle } of cads)
+    if (v.tarea && v.dias >= 0) hacer({ id: `tarea-${v.tarea.id}`, titulo: `¿Cuántas quedan de ${v.nombre}?`, texto: `${diasTexto(v.dias)} · ${detalle}`, hora: 'hoy', tono: v.dias <= 1 ? 'alerta' : 'neutro', ir: { s: 'tarea', id: v.clave } });
+
+  if (u.tienda_id) {
+    const hoy = hoyIso();
+    // The ones of the week and the month, only when there is little left.
+    const quedan = rondaDe(d, u.tienda_id, hoy).filter((t) => faltan(t) && t.hasta <= masDias(hoy, t.control.cada === 'mes' ? 4 : 1));
+    if (quedan.length)
+      hacer({
+        id: `ronda-${hoy}-${quedan.length}`, titulo: quedan.length === 1 ? `Anotar ${quedan[0].control.nombre}` : `${quedan.length} controles por anotar`,
+        texto: quedan.length === 1 ? 'Control de hoy' : `${lista(quedan.slice(0, 2).map((t) => t.control.nombre))}${quedan.length > 2 ? ` y ${quedan.length - 2} más` : ''}`,
+        hora: 'hoy', tono: 'neutro', ir: { s: 'controles', tienda: u.tienda_id },
+      });
+  }
+  if (u.oficina || u.encargado)
+    for (const tienda of u.oficina ? Object.keys(d.tiendas) : [u.tienda_id!]) {
+      const ayer = masDias(hoyIso(), -1);
+      const n = huecosDe(d, tienda, ayer, ayer).length;
+      if (n) saber({ id: `hueco-${tienda}-${ayer}`, titulo: n === 1 ? 'Ayer quedó un control sin anotar' : `Ayer quedaron ${n} controles sin anotar`, texto: enSuTienda(tienda) || 'Aparecen como «sin anotar»', hora: 'ayer', tono: 'neutro', ir: { s: 'controles', tienda } });
+    }
 
   for (const e of d.entregas) {
     const [primera, ...mas] = e.lineas.filter((l) => porRevisar(e, l));
@@ -487,7 +540,9 @@ export function resumenDe(d: Datos, u: Usuario, cola: EstadoCola): string {
     n(cuenta('relevo-'), 'nota del turno anterior', 'notas del turno anterior'),
     n(cuenta('abierta-'), 'entrega a medias', 'entregas a medias'),
     cuenta('caducado-') > 0 && `${cuenta('caducado-') === 1 ? 'un lote caducado' : `${cuenta('caducado-')} lotes caducados`} por retirar`,
+    n(porMirar(d).filter((r) => puedeMirar(u, r)).length, 'medida o tarea que salió mal por mirar', 'medidas o tareas que salieron mal por mirar'),
     n(cuenta('tarea-'), 'caducidad que mirar', 'caducidades que mirar'),
+    cuenta('ronda-') > 0 && 'controles por anotar',
     puedeRevisar(u, d.ajustes) && n(cuenta('dif-'), 'entrega con diferencias', 'entregas con diferencias'),
     n(cuenta('rotura-'), 'rotura por aprobar', 'roturas por aprobar'),
     n(cuenta('caso-'), 'reclamación por enviar', 'reclamaciones por enviar'),
@@ -514,6 +569,9 @@ export function recordatoriosDe(d: Datos, u: Usuario, horaDelDia: number, ahora 
         id: 100 + n, at, ir: 'inicio', titulo: hoy.length ? `Hoy caduca ${nombres(hoy)}` : pasados.length ? `Por retirar: ${nombres(pasados)}` : `Mañana caduca ${nombres(mañana)}`,
         texto: [hoy.length && pasados.length && `Ya ha caducado ${nombres(pasados)}`, (hoy.length || pasados.length) && mañana.length && `Mañana, ${nombres(mañana)}`].filter(Boolean).join('. ') || 'Mira cuántas quedan y qué se hace con ellas.',
       });
+    // What is left of today is known; the next days, only that there is a round to do.
+    const ronda = u.tienda_id ? rondaDe(d, u.tienda_id, diaMadrid(at.toISOString())).filter((t) => t.control.cada === 'dia' && (n > 0 || faltan(t))).length : 0;
+    if (ronda) out.push({ id: 300 + n, at, ir: 'inicio', titulo: ronda === 1 ? 'Hay un control que anotar' : `Hay ${ronda} controles que anotar`, texto: 'Temperaturas, limpieza y lo demás de hoy.' });
     // Its figures are only final that same day, so they are not given here.
     if (u.oficina && at.getDay() === 1) out.push({ id: 200 + n, at, ir: 'semana', titulo: 'El resumen de la semana', texto: 'Lo cobrado, lo que falta por cobrar y lo que se ha tirado, tienda a tienda.' });
   }

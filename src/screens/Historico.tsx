@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { euros } from '../../supabase/functions/_shared/reglas';
 import Header from '../components/Header';
-import { IconBuscar } from '../components/icons';
-import { Aviso, Body, Button, Campo, Cifras, Dato, Desplegable, Estado, LinkButton, ListRow, RADIUS, SectionTitle, Segmented, Vacio } from '../components/ui';
+import { IconBuscar, IconDescargar } from '../components/icons';
+import { Aviso, Body, Button, Campo, Casilla, Cifras, Dato, Desplegable, Estado, IconButton, LinkButton, ListRow, RADIUS, SectionTitle, Segmented, Vacio } from '../components/ui';
+import { finDeMes, mesesAntes } from '../datos/dias';
 import { useFuente } from '../datos/fuente';
 import { cajasN, diaLargo, hoyIso, lineasN, mesTexto } from '../datos/logica';
 import type { Tramo } from '../datos/tipos';
@@ -17,16 +18,6 @@ const PAGINA = 30;
 /** As many as the server gives. */
 const TOPE = 300;
 
-/** The same day some months before, or the last one of that month if it does not have it. */
-const mesesAntes = (dia: string, n: number) => {
-  const [a, m, d] = dia.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(a, m - n, 0)).getUTCDate();
-  return new Date(Date.UTC(a, m - 1 - n, Math.min(d, ultimo))).toISOString().slice(0, 10);
-};
-const finDeMes = (mes: string) => {
-  const [a, m] = mes.split('-').map(Number);
-  return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
-};
 const tramoDe = (p: Exclude<Plazo, 'fechas'>) => {
   const hasta = hoyIso();
   return { hasta, desde: p === 'mes' ? `${hasta.slice(0, 8)}01` : mesesAntes(hasta, p === 'tres' ? 3 : 12) };
@@ -39,11 +30,12 @@ type Props = {
   onFiltro: (f: FiltroHistorico) => void;
   onBack: () => void;
   onRecepcion: (id: string) => void;
+  onDescargar: () => void;
 };
 
 /** Everything the chain has received and what it came to. It is asked to the server each time: the
  *  phone only keeps the last weeks. */
-export default function Historico({ filtro: f, onFiltro, onBack, onRecepcion }: Props) {
+export default function Historico({ filtro: f, onFiltro, onBack, onRecepcion, onDescargar }: Props) {
   const { datos, cola } = useFuente();
   const cambiar = (c: Partial<FiltroHistorico>) => onFiltro({ ...f, cuantas: PAGINA, ...c });
   const tiendas = Object.entries(datos.tiendas).sort((a, b) => a[1].localeCompare(b[1]));
@@ -53,7 +45,7 @@ export default function Historico({ filtro: f, onFiltro, onBack, onRecepcion }: 
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Header onBack={onBack} title="Histórico y datos" sub={valido ? `Del ${diaLargo(f.desde)} al ${diaLargo(f.hasta)}` : undefined} />
+      <Header onBack={onBack} title="Histórico y datos" sub={valido ? `Del ${diaLargo(f.desde)} al ${diaLargo(f.hasta)}` : undefined} right={<IconButton onClick={onDescargar} label="Descargar"><IconDescargar /></IconButton>} />
       <Body>
         <Segmented
           label="Qué ver"
@@ -134,10 +126,7 @@ function Buscador({ texto, onTexto, incidencias, onIncidencias }: { texto: strin
           style={{ flex: 1, minWidth: 0, border: 0, outline: 0, background: 'transparent', font: '400 15px/1.2 var(--font-sans)', color: 'var(--foreground)' }}
         />
       </label>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, font: '400 15px/1.3 var(--font-sans)', color: 'var(--foreground)', cursor: 'pointer' }}>
-        <input type="checkbox" checked={incidencias} onChange={(e) => onIncidencias(e.target.checked)} style={{ width: 20, height: 20, margin: 0, accentColor: 'var(--primary)' }} />
-        Solo con faltas, sobras o daños
-      </label>
+      <Casilla marcada={incidencias} onCambiar={onIncidencias}>Solo con faltas, sobras o daños</Casilla>
     </div>
   );
 }

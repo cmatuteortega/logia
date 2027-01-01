@@ -22,6 +22,7 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
 | Signing in with an employee badge | `supabase/functions/tarjeta` |
 | The office adds and removes store staff | `supabase/functions/equipo` |
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
+| Files to download: PDF, Excel and ZIP | `src/archivos/` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
 | Landing and its form | `landing/`, `api/leads.ts` (Vercel) |
 | Supplier's answer to a claim | `landing/responder/`, `api/respuesta.ts` (Vercel), `supabase/functions/respuesta` |
@@ -66,12 +67,26 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
 - **Reminders come from the phone.** With the app closed, the phone itself says what expires that day
   (`src/real/recordatorios.ts`), from what it knew the last time it was open. It cannot say what others
   have done since: that needs a push service, see `PENDIENTE.md`.
-- **No stock.** Sales are not known, so a product shows the last quantity anyone saw.
+- **Checks of the food safety plan.** The office copies them from its own plan, store by store:
+  temperatures with their limits, cleaning and other tasks done or not, by day, week, month or delivery.
+  `PLANTILLAS` in `reglas.ts` are only a start, with the limits of RD 1021/2022. Alba does not write the
+  plan, and the AI neither fills in a record nor decides if it is fine: the limit does, in `guardar_registro`.
+- **A record cannot be tidied up.** What was not written down is worked out (`huecosDe`) and shown, never
+  filled in later; a correction goes next to the original and has to say why; a record keeps when it
+  happened and when it reached the server; and a failure waits for somebody else in charge to look at it.
+  Changing a check creates another version (`serie`), so old records keep the limit of their day. The app
+  and the PDF work out the gaps with the same function.
+- **Files are made on the phone.** `descarga()` gives the data of one of three packages (inspection,
+  accountant, waste) and `src/archivos/` turns it into a file that goes out through Android's share sheet
+  or as a browser download. No copy of it is left on a server, and who asked for it goes into `hechos`.
+  Whoever runs a store can only get the inspection of theirs, which carries no amounts. `DESCARGA_DIAS`
+  has to match `descarga_dias()`.
+- **No stock. Sales are not known, so a product shows the last quantity anyone saw.
 - **Phase gates:** `select * from metricas_tienda` gives deliveries, median minutes and
   corrections per 100 lines, by store and week.
 
 Not built yet: sending and chasing claims without a person, reading invoices to find the
-credit note, exporting notes, and a desktop back office. Settings stay in the app until there is one.
+credit note, reading a thermometer from its photo, temperature sensors, and a desktop back office. Settings stay in the app until there is one.
 
 ## Running locally
 
@@ -145,7 +160,8 @@ The version code comes from the commit's date, so a phone refuses an older build
 
 It sells Alba as two things at once: the records a store has to keep and what to do next with them.
 Every law it cites names its article, and it says what Alba does not do (no food safety plan, no
-temperatures, no waste plan). Keep both when changing the copy, and promise only what the app does.
+temperatures, no waste plan). Keep both when changing the copy, and promise only what the app does:
+it still says that Alba keeps no temperatures because the app that does is not out (see `PENDIENTE.md`).
 
 `npm run dev:landing`. In production at https://albaai.vercel.app, set as `alias` in `vercel.json`; keep the
 older address there, because suppliers' links already sent use it. Its form saves to the `leads` table through `SUPABASE_URL`

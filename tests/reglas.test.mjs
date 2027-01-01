@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, AJUSTES, cifrasRespaldadas, conEnlace, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, importeAceptado, impuestosValidos, LIMITES, MARCA_ENLACE, redactarAviso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, AJUSTES, cifrasRespaldadas, conEnlace, dentroDeLimite, DESCARGA_DIAS, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, importeAceptado, impuestosValidos, LIMITES, limiteTexto, MARCA_ENLACE, PLANTILLAS, redactarAviso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -135,4 +135,21 @@ test('al insistir se dice qué se pedía y qué ofrecen', () => {
   assert.match(redactarAviso('insistir', c), /Pedíamos 48,00\s€ y aceptáis 36,00\s€\./);
   assert.ok(!/36/.test(redactarAviso('recordar', c)));
   assert.ok(!/€/.test(redactarAviso('insistir', { ...c, importe: 0, ofrecido: 0 })), 'no prices, no figures');
+});
+
+test('los controles preparados traen el límite de la norma y se entienden', () => {
+  const todos = PLANTILLAS.flatMap((g) => g.controles);
+  const de = (n) => todos.find((c) => c.nombre === n);
+  // RD 1021/2022, article 4.
+  assert.deepEqual(['Carne fresca', 'Aves y conejo', 'Preparados de carne', 'Carne picada', 'Despojos', 'Pescado y marisco fresco', 'Congelados'].map((n) => de(n).maximo), [7, 4, 4, 2, 3, 4, -18]);
+  assert.equal(new Set(todos.map((c) => c.nombre)).size, todos.length, 'the name is what tells them apart when adding them');
+  for (const c of todos) {
+    assert.ok(c.nombre.length <= 80 && c.instrucciones.length <= 600, c.nombre);
+    assert.equal(c.tipo === 'temperatura', c.minimo !== null || c.maximo !== null, c.nombre);
+  }
+  assert.equal(limiteTexto(de('Congelados')), 'hasta −18 °C');
+  assert.equal(limiteTexto({ minimo: 0, maximo: 4.5 }), 'entre 0 °C y 4,5 °C');
+  assert.deepEqual([-18, -17.9, -30].map((v) => dentroDeLimite(de('Congelados'), v)), [true, false, true]);
+  assert.deepEqual([-0.1, 0, 4, 4.1].map((v) => dentroDeLimite(de('Pescado y marisco fresco'), v)), [false, true, true, false]);
+  assert.deepEqual([DESCARGA_DIAS('inspeccion'), DESCARGA_DIAS('inspeccion', true), DESCARGA_DIAS('gestoria', true), DESCARGA_DIAS('desperdicio')], [100, 400, 100, 400]);
 });

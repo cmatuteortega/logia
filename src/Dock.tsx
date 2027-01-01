@@ -8,7 +8,10 @@ import Camera from './screens/Camera';
 import Charlas from './screens/Charlas';
 import Chat from './screens/Chat';
 import Cola from './screens/Cola';
+import Controles from './screens/Controles';
+import ControlesAjustes from './screens/ControlesAjustes';
 import DatosAlbaran from './screens/DatosAlbaran';
+import Descargar from './screens/Descargar';
 import Diferencia from './screens/Diferencia';
 import Equipo from './screens/Equipo';
 import Fecha from './screens/Fecha';
@@ -21,6 +24,8 @@ import Proveedores from './screens/Proveedores';
 import Recepcion, { Archivada } from './screens/Recepcion';
 import Recepciones, { type FilaRecepcion, type RecepcionesTab } from './screens/Recepciones';
 import Reclamacion from './screens/Reclamacion';
+import Registro from './screens/Registro';
+import RegistroForm from './screens/RegistroForm';
 import Relevo from './screens/Relevo';
 import Recuento from './screens/Recuento';
 import Revisar, { type RevKind } from './screens/Revisar';
@@ -30,6 +35,7 @@ import RoturaOrigen from './screens/RoturaOrigen';
 import Semana, { sumar } from './screens/Semana';
 import SinFicha from './screens/SinFicha';
 import Tarea, { type Respuesta } from './screens/Tarea';
+import { controlesDe, faltan, porMirar, puedeCorregir, puedeMirar, rondaDe, valen } from './datos/controles';
 import { ErrorLectura, useFuente } from './datos/fuente';
 import { lineaVacia } from './datos/lectura';
 import {
@@ -440,10 +446,16 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   const SECCIONES: Partial<Record<Ruta['s'], Seccion>> = {
     lineas: 'recepcionar', form: 'recepcionar', datos: 'recepcionar',
     revisar: 'revisar', diferencia: 'revisar', tarea: 'revisar', fecha: 'revisar', caso: 'revisar',
+    controles: 'controles', registro: 'controles', registroForm: 'controles',
     historico: 'historico',
     roturaOrigen: 'roturar', roturaForm: 'roturar', rotura: 'roturar',
   };
   const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
+
+  /** The store whose checks this person opens first. */
+  const tiendaControles = usuario.tienda_id ?? Object.keys(datos.tiendas).find((t) => controlesDe(datos, t).length > 0) ?? Object.keys(datos.tiendas)[0];
+  const mandaEn = (tienda: string) => usuario.oficina || (!!usuario.encargado && usuario.tienda_id === tienda);
+  const controlesCount = (usuario.tienda_id ? rondaDe(datos, usuario.tienda_id).filter((t) => t.control.cada === 'dia' && faltan(t)).length : 0) || porMirar(datos).filter((r) => puedeMirar(usuario, r)).length;
 
   const porEnviar = sinEnviar(cola);
   const envio = cola.errores
@@ -494,6 +506,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       onRevisar={() => abrir({ s: 'revisar' })}
       onRoturar={() => abrir({ s: 'roturaOrigen' })}
       onRecepciones={() => abrir({ s: 'hist' })}
+      onControles={tiendaControles && (usuario.oficina || controlesDe(datos, tiendaControles).length > 0) ? () => abrir({ s: 'controles', tienda: tiendaControles }) : undefined}
+      controlesCount={controlesCount}
       onHistorico={
         usuario.oficina
           ? () => {
@@ -533,12 +547,96 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       case 'ajustes':
         return (
           usuario.oficina && (
-            <Ajustes onBack={volver} onEquipo={() => ir({ s: 'equipo' })} onProveedores={() => ir({ s: 'proveedores' })} onHecho={flash} />
+            <Ajustes onBack={volver} onEquipo={() => ir({ s: 'equipo' })} onProveedores={() => ir({ s: 'proveedores' })} onControles={() => ir({ s: 'controlesAjustes', tienda: tiendaControles })} onHecho={flash} />
           )
         );
 
       case 'historico':
-        return usuario.oficina && <Historico filtro={historico} onFiltro={setHistorico} onBack={volver} onRecepcion={irEntrega} />;
+        return usuario.oficina && <Historico filtro={historico} onFiltro={setHistorico} onBack={volver} onRecepcion={irEntrega} onDescargar={() => ir({ s: 'descargar', tienda: historico.tienda_id })} />;
+
+      case 'descargar':
+        return (usuario.oficina || (!!ruta.tienda && mandaEn(ruta.tienda))) && <Descargar paquete={ruta.paquete} tienda={ruta.tienda} onBack={volver} onHecho={flash} />;
+
+      case 'controles': {
+        const { tienda } = ruta;
+        return (
+          <Controles
+            key={tienda}
+            tienda={tienda}
+            onTienda={(t) => sustituir({ s: 'controles', tienda: t })}
+            onBack={volver}
+            onAnotar={tienda === usuario.tienda_id ? (control) => ir({ s: 'registroForm', control }) : undefined}
+            onRegistro={(id) => ir({ s: 'registro', id })}
+            onCerrada={
+              mandaEn(tienda)
+                ? (dia) => {
+                    void fuente.hacer('marcar_cierre', { p: { tienda_id: tienda, dia, cerrada: true } });
+                    flash('Anotado: ese día no abrió la tienda');
+                  }
+                : undefined
+            }
+            onDescargar={mandaEn(tienda) ? () => ir({ s: 'descargar', paquete: 'inspeccion', tienda }) : undefined}
+            onPreparar={usuario.oficina ? () => ir({ s: 'controlesAjustes', tienda }) : undefined}
+          />
+        );
+      }
+
+      case 'controlesAjustes':
+        return usuario.oficina && <ControlesAjustes key={ruta.tienda} tienda={ruta.tienda} onTienda={(tienda) => sustituir({ s: 'controlesAjustes', tienda })} onBack={volver} onHecho={flash} />;
+
+      case 'registroForm': {
+        const c = datos.controles.find((x) => x.id === ruta.control);
+        const corrige = datos.registros.find((r) => r.id === ruta.corrige);
+        if (!c || (ruta.corrige && !corrige)) return null;
+        const misma = new Set(datos.controles.filter((x) => x.serie === c.serie).map((x) => x.id));
+        return (
+          <RegistroForm
+            key={`${c.id} ${ruta.corrige ?? ''}`}
+            control={c}
+            entrega={ruta.entrega ? entregaDe(ruta.entrega) : undefined}
+            corrige={corrige}
+            ultimo={valen(datos.registros.filter((r) => misma.has(r.control_id))).sort((a, b) => a.ocurrido_at.localeCompare(b.ocurrido_at)).at(-1)}
+            onBack={volver}
+            onSave={(a) => {
+              const id = crypto.randomUUID();
+              void fuente.hacer('guardar_registro', { p: { id, control_id: c.id, entrega_id: ruta.entrega ?? null, corrige: ruta.corrige ?? null, ...a, at: new Date().toISOString() } });
+              if (corrige) {
+                // The one it puts right is now part of this one's history.
+                quitar(['registroForm', 'registro']);
+                ir({ s: 'registro', id });
+              } else volver();
+              flash(corrige ? 'Corregido: se conservan los dos' : a.bien ? 'Anotado' : 'Anotado: lo revisará el encargado o la oficina');
+            }}
+          />
+        );
+      }
+
+      case 'registro': {
+        const r = datos.registros.find((x) => x.id === ruta.id);
+        if (!r) return null;
+        const serie = datos.controles.find((c) => c.id === r.control_id)?.serie;
+        const vigente = controlesDe(datos, r.tienda_id).find((c) => c.serie === serie);
+        const corregido = datos.registros.some((x) => x.corrige === r.id);
+        return (
+          <Registro
+            key={r.id}
+            registro={r}
+            onBack={volver}
+            onCorregir={!corregido && puedeCorregir(usuario, r) ? () => ir({ s: 'registroForm', control: r.control_id, corrige: r.id }) : undefined}
+            onRepetir={vigente && r.tienda_id === usuario.tienda_id ? () => ir({ s: 'registroForm', control: vigente.id, ...(r.entrega_id && { entrega: r.entrega_id }) }) : undefined}
+            onMirado={
+              puedeMirar(usuario, r)
+                ? (nota) => {
+                    void fuente.hacer('revisar_registro', { registro: r.id, nota });
+                    volver();
+                    flash('Revisado');
+                  }
+                : undefined
+            }
+            onRecepcion={irEntrega}
+          />
+        );
+      }
 
       case 'equipo':
         return usuario.oficina && <Equipo onBack={volver} onHecho={flash} />;
@@ -629,6 +727,8 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onDatos={() => ir({ s: 'datos', id: e.id })}
             onAceptar={(ids) => void aceptar(e.id, ids)}
             onRotura={() => roturaDescarga(e)}
+            onControl={(control) => ir({ s: 'registroForm', control, entrega: e.id })}
+            onRegistro={(id) => ir({ s: 'registro', id })}
             onDescartar={() => {
               void fuente.editar(e.id, () => ({ estado: 'descartada' }));
               inicio();
@@ -696,7 +796,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onRecepcion={irEntrega}
             onLote={(id) => ir({ s: 'tarea', id })}
             onNinguna={(vs) => {
-              for (const v of vs) void responder(v, { cuantas: 0, en: 'cajas', que: 'nada', descuento: null });
+              for (const v of vs) void responder(v, { cuantas: 0, en: 'cajas', que: 'nada', descuento: null, entidad: '' });
               flash('Anotado: no queda ninguna');
             }}
             onFecha={
@@ -720,6 +820,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
               key={v.clave}
               lote={v}
               descuento={datos.ajustes.descuento}
+              entidad={datos.tareas.filter((t) => t.accion === 'donar' && t.entidad).sort((a, b) => a.hecha_at!.localeCompare(b.hecha_at!)).at(-1)?.entidad ?? ''}
               inicial={inicial && { cuantas: inicial.cuantas, en: inicial.en ?? undefined, que: inicial.que ?? undefined, descuento: inicial.descuento }}
               onBack={volver}
               onProducto={v.producto_id ? () => irProducto(v.producto_id!) : undefined}
@@ -907,6 +1008,7 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             onBack={volver}
             onProducto={irProducto}
             onDiferencia={decide ? irDiferencia : undefined}
+            onRegistro={(id) => ir({ s: 'registro', id })}
             onRotura={
               e.tienda_id === usuario.tienda_id && e.estado === 'cerrada'
                 ? () => {

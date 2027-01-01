@@ -65,8 +65,26 @@ app de antes siguen funcionando.
 - [ ] Repartir el APK nuevo.
 - [ ] Entrar como oficina y abrir una entrega de hace más de 35 días, con su foto.
 
-Sin hacer todavía: descargar el histórico en un archivo para la gestoría. En Android hacen falta dos
-complementos de Capacitor (guardar y compartir archivos).
+## Publicar los controles y las descargas
+
+En este orden: la app nueva lee tablas que la base de antes no tiene. Los móviles con la app de antes
+siguen funcionando. Las funciones no cambian.
+
+- [ ] `npx supabase db push --remote`
+- [ ] Repartir el APK nuevo.
+- [ ] En un móvil, descargar los tres paquetes y comprobar que se abre la lista para compartir y que el
+      archivo llega entero a WhatsApp, al correo y a Drive. El de la gestoría, también con fotos.
+- [ ] En ese móvil, anotar una temperatura bajo cero con el teclado y otra sin cobertura.
+- [ ] Abrir los Excel en Excel de verdad: aquí solo se han comprobado con otros programas.
+- [ ] Que quien lleve el APPCC de un cliente revise la lista de controles preparados y el PDF de la
+      inspección antes de que la tienda deje el papel.
+- [ ] Cambiar la landing, que todavía dice que Alba no controla temperaturas ni limpieza
+      (`landing/index.html`, en *Los papeles se ordenan* y en *¿Me sirve para una inspección?*). Tiene que
+      seguir diciendo que no redacta el plan.
+
+Sin hacer todavía: registros propios de carnicería, pescadería u horno, formación del personal, leer el
+termómetro con una foto y sensores automáticos. El almacén de ultracongelados necesita un registrador
+(Reglamento 37/2005): apuntarlo a mano no lo sustituye.
 
 ## Avisos al momento con la app cerrada
 

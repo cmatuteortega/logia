@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import UI from '../ds';
 import Camera from './Camera';
+import { ControlesEntrega } from './Controles';
 import Header from '../components/Header';
 import { IconCheck, IconFlag, IconRotura, IconWarning } from '../components/icons';
 import { IconAlba } from '../components/Marca';
@@ -20,6 +21,8 @@ type Props = {
   onDatos: () => void;
   onAceptar: (ids: string[]) => void;
   onRotura: () => void;
+  onControl: (control: string) => void;
+  onRegistro: (id: string) => void;
   onDescartar: () => void;
   onClose: () => void;
 };
@@ -48,7 +51,7 @@ function Marca({ linea, index }: { linea: Linea; index: number }) {
   );
 }
 
-export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva, onDatos, onAceptar, onRotura, onDescartar, onClose }: Props) {
+export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva, onDatos, onAceptar, onRotura, onControl, onRegistro, onDescartar, onClose }: Props) {
   const fuente = useFuente();
   const [camara, setCamara] = useState<'repetir' | 'sumar' | null>(null);
   const paginas = entrega.fotos.filter((f) => f.tipo === 'albaran');
@@ -181,6 +184,7 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
             ¿Falta una página?
           </Aviso>
         )}
+        <ControlesEntrega entrega={entrega} onAnotar={onControl} onRegistro={onRegistro} />
         {pedidas.length > 0 && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

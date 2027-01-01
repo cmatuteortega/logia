@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { medida, type Medida, type Que } from '../../supabase/functions/_shared/reglas';
 import Cuantas, { medidaInicial, QUE_OPCIONES } from '../components/Cuantas';
 import Header from '../components/Header';
-import { Aviso, Body, Button, Dato, Footer, LinkButton, SectionTitle, Segmented } from '../components/ui';
+import { Aviso, Body, Button, Campo, Dato, Footer, LinkButton, SectionTitle, Segmented } from '../components/ui';
 import { cadTexto, diasTexto, diaTexto, ultimaTexto, type LoteVivo } from '../datos/logica';
 
-export type Respuesta = { cuantas: number | null; en: Medida; que: Que; descuento: number | null };
+export type Respuesta = { cuantas: number | null; en: Medida; que: Que; descuento: number | null; /** Who it is given to. */ entidad: string };
 
 type Props = {
   lote: LoteVivo;
   /** What the chain usually marks down. */
   descuento: number;
+  /** Who the store gave something to the last time. */
+  entidad: string;
   /** What Alba understood. */
   inicial?: Partial<Respuesta>;
   onBack: () => void;
@@ -19,15 +21,16 @@ type Props = {
 };
 
 /** One lot: how many are left and what is done with them, whether somebody asked today or not. */
-export default function Tarea({ lote, descuento: usual, inicial = {}, onBack, onProducto, onSave }: Props) {
+export default function Tarea({ lote, descuento: usual, entidad: ultimaEntidad, inicial = {}, onBack, onProducto, onSave }: Props) {
   const { ultima } = lote;
   const pasado = lote.dias < 0;
   const [cuantas, setCuantas] = useState<number | null>(inicial.cuantas ?? null);
   const [en, setEn] = useState<Medida>(inicial.en ?? medidaInicial(lote.uds_caja, ultima?.en));
   const [que, setQue] = useState<Que>(pasado ? 'tirar' : inicial.que ?? 'rebajar');
   const [descuento, setDescuento] = useState(inicial.descuento ?? ultima?.descuento ?? usual);
+  const [entidad, setEntidad] = useState(ultimaEntidad);
   const descuentos = [...new Set([20, 30, 50, usual, descuento])].sort((a, b) => a - b).slice(0, 5);
-  const ninguna = () => onSave({ cuantas: 0, en, que: 'nada', descuento: null });
+  const ninguna = () => onSave({ cuantas: 0, en, que: 'nada', descuento: null, entidad: '' });
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -62,16 +65,17 @@ export default function Tarea({ lote, descuento: usual, inicial = {}, onBack, on
             {que === 'rebajar' && (
               <Segmented label="Cuánto se rebaja" value={String(descuento)} onChange={(v) => setDescuento(Number(v))} options={descuentos.map((d) => ({ value: String(d), label: `−${d} %` }))} />
             )}
+            {que === 'donar' && <Campo label="¿A quién se dona?" value={entidad} onChange={(t) => setEntidad(t.slice(0, 80))} />}
           </div>
         )}
       </Body>
       <Footer>
         {lote.tarea && (
-          <Button onClick={() => onSave({ cuantas: null, en, que: 'nada', descuento: null })} variant="secondary">
+          <Button onClick={() => onSave({ cuantas: null, en, que: 'nada', descuento: null, entidad: '' })} variant="secondary">
             Saltar
           </Button>
         )}
-        <Button onClick={() => (cuantas ? onSave({ cuantas, en, que, descuento: que === 'rebajar' ? descuento : null }) : ninguna())} disabled={cuantas === null} style={{ flex: 1 }}>
+        <Button onClick={() => (cuantas ? onSave({ cuantas, en, que, descuento: que === 'rebajar' ? descuento : null, entidad: que === 'donar' ? entidad.trim() : '' }) : ninguna())} disabled={cuantas === null} style={{ flex: 1 }}>
           Guardar
         </Button>
       </Footer>
