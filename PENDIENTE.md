@@ -67,24 +67,27 @@ app de antes siguen funcionando.
 
 ## Publicar los controles y las descargas
 
-En este orden: la app nueva lee tablas que la base de antes no tiene. Los móviles con la app de antes
-siguen funcionando. Las funciones no cambian.
+Los móviles con la app de antes siguen funcionando.
 
-- [ ] `npx supabase db push --remote`
+- [x] `npx supabase db push --remote`
+- [x] `npx supabase functions deploy leer alba --remote`
+- [ ] Pasar estos cambios a `main`. Publica a la vez la landing, que ya dice que Alba recoge temperaturas
+      y limpieza, y el APK.
 - [ ] Repartir el APK nuevo.
 - [ ] En un móvil, descargar los tres paquetes y comprobar que se abre la lista para compartir y que el
       archivo llega entero a WhatsApp, al correo y a Drive. El de la gestoría, también con fotos.
-- [ ] En ese móvil, anotar una temperatura bajo cero con el teclado y otra sin cobertura.
+- [ ] En ese móvil, leer con una foto varios termómetros de verdad: pantallas con reflejos, bajo cero, de
+      aguja y los que enseñan a la vez la temperatura puesta. Si se come el signo, avisar antes de usarlo.
+- [ ] Anotar una temperatura bajo cero con el teclado y otra sin cobertura.
+- [ ] Decirle a Alba «el arcón marca 19 bajo cero» y comprobar que abre ese control con la cifra puesta.
+- [ ] Recibir un albarán de carne, pescado o lácteos sin lotes y ver si acierta con cuáles lo necesitan.
 - [ ] Abrir los Excel en Excel de verdad: aquí solo se han comprobado con otros programas.
 - [ ] Que quien lleve el APPCC de un cliente revise la lista de controles preparados y el PDF de la
       inspección antes de que la tienda deje el papel.
-- [ ] Cambiar la landing, que todavía dice que Alba no controla temperaturas ni limpieza
-      (`landing/index.html`, en *Los papeles se ordenan* y en *¿Me sirve para una inspección?*). Tiene que
-      seguir diciendo que no redacta el plan.
 
-Sin hacer todavía: registros propios de carnicería, pescadería u horno, formación del personal, leer el
-termómetro con una foto y sensores automáticos. El almacén de ultracongelados necesita un registrador
-(Reglamento 37/2005): apuntarlo a mano no lo sustituye.
+Sin hacer todavía: registros propios de carnicería, pescadería u horno, formación del personal y
+sensores automáticos. El almacén de ultracongelados necesita un registrador (Reglamento 37/2005):
+apuntarlo a mano no lo sustituye.
 
 ## Avisos al momento con la app cerrada
 
