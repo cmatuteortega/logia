@@ -71,7 +71,7 @@ Los móviles con la app de antes siguen funcionando.
 
 - [x] `npx supabase db push --remote`
 - [x] `npx supabase functions deploy leer alba --remote`
-- [ ] Pasar estos cambios a `main`. Publica a la vez la landing, que ya dice que Alba recoge temperaturas
+- [x] Pasar estos cambios a `main`. Publica a la vez la landing, que ya dice que Alba recoge temperaturas
       y limpieza, y el APK.
 - [ ] Repartir el APK nuevo.
 - [ ] En un móvil, descargar los tres paquetes y comprobar que se abre la lista para compartir y que el
