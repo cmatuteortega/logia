@@ -7,7 +7,7 @@ import { useEscaner } from '../hooks/useEscaner';
 import { IconBack, IconFoto, IconTorch } from '../components/icons';
 import { Button, IconButton, RADIUS } from '../components/ui';
 
-export type CamMode = 'albaran' | 'etiqueta' | 'incidencia' | 'rotura-ean' | 'rotura-albaran' | 'ficha' | 'control' | 'alba';
+export type CamMode = 'albaran' | 'etiqueta' | 'incidencia' | 'rotura-ean' | 'rotura-albaran' | 'ficha' | 'control' | 'termometro' | 'alba';
 
 const GUIDES: Record<CamMode, string> = {
   albaran: 'Encaja el albarán completo dentro del marco',
@@ -16,7 +16,8 @@ const GUIDES: Record<CamMode, string> = {
   'rotura-ean': 'Centra el código de barras: se lee solo',
   'rotura-albaran': 'Encaja el albarán del conductor en el marco',
   ficha: 'Etiqueta del producto: nombre y EAN legibles',
-  control: 'Que se lea el termómetro o se vea cómo ha quedado',
+  control: 'Que se vea cómo está o cómo ha quedado',
+  termometro: 'Acércate a la pantalla del termómetro, sin reflejos',
   alba: 'Lo que quieras enseñarle a Alba',
 };
 
@@ -28,6 +29,7 @@ const FRAME: Record<CamMode, { top: string; bottom: string }> = {
   'rotura-albaran': { top: '14%', bottom: '20%' },
   ficha: { top: '26%', bottom: '30%' },
   control: { top: '20%', bottom: '24%' },
+  termometro: { top: '32%', bottom: '36%' },
   alba: { top: '14%', bottom: '20%' },
 };
 

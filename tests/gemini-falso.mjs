@@ -15,7 +15,7 @@ const DUERO = { proveedor: 'Lácteos Duero', numero: 'LD-5', fecha: en(0), palet
 
 const RESPUESTAS = [
   [/Son 2 páginas/, () => ((falta = true), { ...DUERO, lineas: [linea('Queso fresco', 10, 60, { uds_caja: 12, caducidad: en(1), lote: 'Q1' }), linea('Mantequilla', 5, 40)] })],
-  [/Extrae el albarán/, () => falta && ((falta = false), { proveedor: '', numero: '', lineas: [linea('Nata', 4, 50)] })],
+  [/Extrae el albarán/, () => falta && ((falta = false), { proveedor: '', numero: '', lineas: [linea('Nata', 4, 50, { animal: true })] })],
   [/Extrae el albarán/, () => ({
     proveedor: 'Huertas del Tajo', numero: 'HT-88213', fecha: en(0), palets: 2,
     lineas: [
@@ -23,6 +23,7 @@ const RESPUESTAS = [
       linea('Calabacín', 41, 60), linea('Berenjena', 9, 20), linea('Lechuga romana', 12, 18),
     ],
   })],
+  [/aguja de un termómetro/, () => ({ se_lee: true, grados: -19.44 })],
   [/Lee la etiqueta/, () => ({ nombre: 'Granada Mollar', ean: EAN, lote: 'PR-7731', caducidad: en(1) })],
   [/enseña o cuenta una rotura/, () => ({ producto: 'Yogur natural', cajas: 4, motivo: 'Merma', observaciones: 'Caducados en la nevera 2' })],
   [/cuántas cajas han llegado/, () => ({ entendido: true, contado: 8, danado: 2 })],

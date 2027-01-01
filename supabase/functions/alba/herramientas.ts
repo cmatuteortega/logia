@@ -1,11 +1,12 @@
 // What Alba can look up. Every query runs as the person who asks, so nobody hears about something
 // they could not open themselves. Each tool answers in plain lines, one fact per line, with the
 // totals already worked out: the model never has to add anything up.
-import { accionesPara, cantidad, euros, fechaIso, medida, MOTIVOS, QUE, type LoteVisto, type Medida, type ProductoVisto } from '../_shared/reglas.ts';
+import { controlDe, controlesDe, faltan, huecosDe, porMirar, reglaTexto, rondaDe, valen, valorTexto, type Anotado, type Visto } from '../_shared/controles.ts';
+import { ACCIONES_CONTROL, accionesPara, cantidad, euros, fechaIso, limiteTexto, medida, MOTIVOS, QUE, type AccionControl, type ControlVisto, type LoteVisto, type Medida, type ProductoVisto } from '../_shared/reglas.ts';
 import type { clienteDe } from '../_shared/servidor.ts';
 
-export type Perfil = { nombre: string; oficina: boolean; tienda_id: string | null };
-export type Ficha = { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea'; id: string; titulo: string };
+export type Perfil = { nombre: string; oficina: boolean; tienda_id: string | null; /** Their app has the screens for the checks. */ controles: boolean };
+export type Ficha = { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea' | 'control' | 'registro'; id: string; titulo: string };
 type Args = Record<string, unknown>;
 type Db = ReturnType<typeof clienteDe>;
 
@@ -45,6 +46,8 @@ type Panel = Record<'por_cobrar' | 'cobrado' | 'tirado' | 'donado' | 'salvado' |
 type Hallado = { id: string; nombre: string; formato: string; ean: string | null; visto: number | null; visto_en: Medida | null; visto_at: string | null; recontado: boolean | null; tienda_id: string | null; caducidad: string | null; lote: string | null; total: number };
 
 const LINEAS = 'lineas(id, nombre, esperado, contado, danado, revisado, danado_revisado, revision, producto_id)';
+type Anotada = Visto & { accion: AccionControl | null; nota: string };
+
 const IMPUTA: Record<string, string> = { conductor: 'transportista', balda: 'almacén', descarga: 'proveedor' };
 const ABIERTOS = ['por_redactar', 'por_aprobar', 'enviada', 'prometida', 'rechazada'];
 const SIN_CERRAR = 'en curso, todavía sin cerrar';
@@ -78,6 +81,7 @@ export async function herramientas(db: Db, u: Perfil) {
   const fichas = new Map<string, Ficha>();
   const productos = new Map<string, ProductoVisto>();
   const lotes = new Map<string, LoteVisto>();
+  const controles = new Map<string, ControlVisto>();
   const ficha = (tipo: Ficha['tipo'], id: string, titulo: string) => {
     for (const [k, f] of fichas) if (f.tipo === tipo && f.id === id) return k;
     const k = `${tipo[0]}${fichas.size + 1}`;
@@ -95,6 +99,11 @@ export async function herramientas(db: Db, u: Perfil) {
     const k = ficha('tarea', id, `¿Cuántas quedan de ${nombre}?`);
     lotes.set(k, { id, nombre });
     return k;
+  };
+  const fichaControl = (c: { id: string; nombre: string; tipo: string }) => {
+    const k = ficha('control', c.id, c.nombre);
+    controles.set(k, { id: c.id, nombre: c.nombre, mide: c.tipo === 'temperatura' });
+    return `[${k}] `;
   };
   const fichaEntrega = (e: { id: string; proveedor: string; numero: string }) =>
     ficha('entrega', e.id, [e.proveedor || 'Proveedor sin nombre', e.numero].filter(Boolean).join(' · '));
@@ -141,10 +150,49 @@ export async function herramientas(db: Db, u: Perfil) {
   const diceCaso = (c: Caso) =>
     `[${ficha('caso', c.id, `Reclamación a ${c.entregas.proveedor}`)}] ${c.entregas.proveedor} ${c.entregas.numero}: ${euros(c.importe)}, ${c.estado.replace('_', ' ')}` +
     `${['por_redactar', 'por_aprobar'].includes(c.estado) ? `, enviar antes del ${fecha(c.plazo)}` : ''}${c.abono ? `, abono ${c.abono}` : ''}${respondida(c) ? `, el proveedor ha respondido y acepta ${euros(c.respuesta_importe ?? 0)}: falta decidir si se da por bueno` : ''}${nombreTienda(c.tienda_id)}`;
+  const diceRegistro = (d: Anotado<Anotada>, r: Anotada) => {
+    const c = controlDe(d, r);
+    if (!c) return '';
+    return `[${ficha('registro', r.id, c.nombre)}] ${c.nombre}: ${valorTexto(c, r)}${limiteTexto(c) && `, límite ${limiteTexto(c)}`}, ${conHora(r.ocurrido_at)}${r.accion ? `, se hizo: ${ACCIONES_CONTROL[r.accion].toLowerCase()}` : ''}${r.nota ? `, nota «${r.nota.slice(0, 120)}»` : ''}, ${r.revisado_at ? 'revisado' : 'sin revisar'}${nombreTienda(r.tienda_id)}`;
+  };
   const diceProducto = (p: Hallado) =>
     `${fichaProducto(p.id, p.nombre, p.ean ?? '')}${p.nombre}${p.formato ? ` (${p.formato})` : ''}: ` +
     `${p.visto_at ? `${medida(p.visto!, p.visto_en ?? 'cajas')} ${p.recontado ? 'según el último recuento' : 'en su última entrega'}, ${fecha(p.visto_at)}${nombreTienda(p.tienda_id)}` : 'nadie ha anotado cuántas hay'}` +
     `${p.caducidad ? `; lo que antes caduca, ${fecha(p.caducidad)}${p.lote ? `, lote ${p.lote}` : ''}` : ''}${p.ean ? `; EAN ${p.ean}` : '; sin EAN'}`;
+
+  const REGISTRO = 'id, tienda_id, control_id, valor, bien, accion, nota, corrige, creado_por, ocurrido_at, revisado_at';
+  const controlesEn = (tienda?: string) => {
+    const q = db.from('controles').select('id, tienda_id, serie, tipo, nombre, instrucciones, minimo, maximo, cada, veces, dias, desde, hasta');
+    return leer<Anotado['controles']>(tienda ? q.eq('tienda_id', tienda) : q);
+  };
+  /** The checks of a store and all that was written down about them. The gaps of a month need the days before it. */
+  const anotadoDe = async (dias: number, tienda: string): Promise<Anotado<Anotada>> => {
+    const desde = mas(hoy(), -dias - 35);
+    const registrosDe = async () => {
+      const out: Anotada[] = [];
+      for (;;) {
+        // The server hands over a thousand rows at a time.
+        const rs = await leer<Anotada[]>(db.from('registros').select(REGISTRO).eq('tienda_id', tienda).gte('ocurrido_at', medianoche(desde)).order('ocurrido_at').order('id').range(out.length, out.length + 999));
+        out.push(...rs);
+        if (rs.length < 1000) return out;
+        // With part of them, what is missing would look like gaps.
+        if (out.length >= 20_000) throw new Error('too many records');
+      }
+    };
+    const [cs, registros, cierres] = await Promise.all([
+      controlesEn(tienda), registrosDe(),
+      leer<Anotado['cierres']>(db.from('cierres').select('tienda_id, dia, cerrada').eq('tienda_id', tienda).gte('dia', desde)),
+    ]);
+    return { controles: cs, registros, cierres };
+  };
+  /** What went wrong and nobody in charge has looked at, in every store this person sees. */
+  const malosDe = async (tienda?: string) => {
+    const q = db.from('registros').select(REGISTRO).or('bien.is.false,corrige.not.is.null').gte('ocurrido_at', medianoche(mas(hoy(), -35)));
+    const [cs, registros] = await Promise.all([controlesEn(tienda), leer<Anotada[]>((tienda ? q.eq('tienda_id', tienda) : q).limit(1000))]);
+    return { d: { controles: cs, registros, cierres: [] }, malos: porMirar({ registros }) };
+  };
+  const sinAnotarHoy = (d: Anotado, tienda: string) => rondaDe(d, tienda, hoy()).filter((t) => faltan(t) && (t.control.cada === 'dia' || t.hasta === hoy()));
+  const conHora = (iso: string) => `${fecha(iso)} a las ${new Date(iso).toLocaleTimeString('es-ES', { ...ZONA, hour: '2-digit', minute: '2-digit' })}`;
 
   type Herramienta = { description: string; parameters?: { properties: Record<string, unknown>; required?: string[] }; hacer: (a: Args) => Promise<string[]> };
   const todas: Record<string, Herramienta | false> = {
@@ -160,7 +208,7 @@ export async function herramientas(db: Db, u: Perfil) {
           const q = db.from('tareas').select('id, linea_id, lote_id, tienda_id, producto, motivo').eq('dia', hoy()).eq('estado', 'pendiente');
           return leer<{ id: string; linea_id: string | null; lote_id: string | null; tienda_id: string; producto: string; motivo: string }[]>(tienda ? q.eq('tienda_id', tienda) : q);
         };
-        const [abiertas, difs, tareas, roturas, casos, enviadas, esperadas, relevos, alguna] = await Promise.all([
+        const [abiertas, difs, tareas, roturas, casos, enviadas, esperadas, relevos, alguna, anotado, { d, malos }] = await Promise.all([
           abiertasDe(),
           diferenciasDe(tienda),
           tareasDe(),
@@ -170,7 +218,10 @@ export async function herramientas(db: Db, u: Perfil) {
           enTienda ? leer<{ proveedor: string; hora: string }[]>(db.rpc('entregas_esperadas')) : [],
           enTienda ? leer<{ texto: string; ocurrido_at: string }[]>(db.from('relevos').select('texto, ocurrido_at').is('visto_por', null).order('ocurrido_at', { ascending: false }).limit(5)) : [],
           leer<unknown[]>(db.from('entregas').select('id').limit(1)),
+          u.controles && u.tienda_id ? anotadoDe(0, u.tienda_id) : null,
+          u.controles ? malosDe(tienda) : { d: { controles: [], registros: [], cierres: [] }, malos: [] },
         ]);
+        const porAnotar = anotado && u.tienda_id ? sinAnotarHoy(anotado, u.tienda_id) : [];
         return [
           ...(relevos.length ? [`NOTAS DEL TURNO ANTERIOR SIN LEER: ${relevos.length}`, ...relevos.map((r) => `${fecha(r.ocurrido_at)}: «${r.texto}»`)] : []),
           `ENTREGAS SIN CERRAR: ${total(abiertas)}`,
@@ -178,6 +229,8 @@ export async function herramientas(db: Db, u: Perfil) {
           ...diceDiferencias(difs, 8),
           `CADUCIDADES QUE HAY QUE MIRAR HOY: ${tareas.length}`,
           ...lista(tareas, (t) => `[${fichaLote(t.lote_id ?? t.linea_id!, t.producto)}] ${t.producto}: ${t.motivo}${nombreTienda(t.tienda_id)}`, 8),
+          ...(porAnotar.length ? [`CONTROLES DE HOY SIN ANOTAR: ${porAnotar.length}`, ...lista(porAnotar, (t) => `${fichaControl(t.control)}${t.control.nombre}`, 8)] : []),
+          ...(malos.length ? [`CONTROLES FUERA DE LÍMITE QUE NADIE HA REVISADO: ${malos.length}`, ...lista(malos, (r) => diceRegistro(d, r), 5)] : []),
           `ROTURAS ESPERANDO APROBACIÓN: ${total(roturas)}`,
           ...(u.oficina ? lista(roturas, diceRotura, 5) : []),
           ...(u.oficina ? [`RECLAMACIONES LISTAS PARA ENVIAR: ${total(casos)}`, ...lista(casos, diceCaso, 5)] : []),
@@ -280,6 +333,40 @@ export async function herramientas(db: Db, u: Perfil) {
         ];
       },
     },
+    ver_controles: u.controles && {
+      description: 'Los controles del plan APPCC: temperaturas de cámaras y arcones, limpieza y demás. Qué falta por anotar hoy, lo último de cada uno, lo que salió fuera de límite y los días que se quedaron sin anotar. Hace falta para ofrecer la acción anotar.',
+      parameters: { properties: { dias: { type: 'INTEGER', description: 'Cuántos días atrás se miran los fallos y lo que quedó sin anotar; 7 si no se dice, 31 como mucho' } } },
+      hacer: async (a) => {
+        const dias = Math.min(Math.max(Math.round(Number(a.dias)) || 7, 1), 31);
+        const una = tiendaDe(a) ?? (varias ? null : u.tienda_id);
+        const desde = mas(hoy(), -dias);
+        const suyas = (await Promise.all(tiendas.filter((t) => !una || t.id === una).map(async (t) => ({ t, d: await anotadoDe(dias, t.id) })))).filter((x) => x.d.controles.length);
+        if (!suyas.length) return ['TODAVÍA NO HAY CONTROLES PUESTOS. Los pone la oficina en Ajustes, copiados de su plan APPCC.'];
+        return suyas.flatMap(({ t, d }) => {
+          const vivos = controlesDe(d, t.id);
+          const serieDe = new Map(d.controles.map((c) => [c.id, c.serie]));
+          const suyos = valen(d.registros);
+          const faltaHoy = sinAnotarHoy(d, t.id);
+          const fuera = suyos.filter((r) => !r.bien && r.ocurrido_at >= medianoche(desde)).reverse();
+          const huecos = huecosDe(d, t.id, desde, mas(hoy(), -1), hoy());
+          const ultimo = (serie: string) => suyos.filter((r) => serieDe.get(r.control_id) === serie).at(-1);
+          const de = varias ? ` EN ${t.nombre}` : '';
+          return [
+            `CONTROLES${de}: ${vivos.length}. SIN ANOTAR HOY: ${faltaHoy.length}`,
+            // With many stores, only what is left in each.
+            ...lista(suyas.length > 3 ? vivos.filter((c) => faltaHoy.some((x) => x.control.id === c.id)) : vivos, (c) => {
+              const r = ultimo(c.serie);
+              const falta = faltaHoy.find((x) => x.control.id === c.id);
+              return `${fichaControl(c)}${c.nombre} (${reglaTexto(c)}): ${falta ? `hoy ${falta.hechas.length ? `faltan ${faltan(falta)} de ${falta.deben}` : 'sin anotar'}; ` : ''}${r ? `lo último, ${valorTexto(c, r)}${r.bien ? '' : ', fuera de límite'}, ${conHora(r.ocurrido_at)}` : 'nadie lo ha anotado en estas semanas'}`;
+            }, 20),
+            `FUERA DE LÍMITE O SIN HACER${de}, DESDE EL ${fecha(desde)}: ${fuera.length}`,
+            ...lista(fuera, (r) => diceRegistro(d, r), 8),
+            `SIN ANOTAR${de}, DESDE EL ${fecha(desde)} HASTA AYER: ${huecos.length}`,
+            ...lista(huecos, (h) => `${h.control.nombre}, ${h.control.cada === 'dia' ? fecha(h.hasta) : `la ${h.control.cada === 'mes' ? 'del mes' : 'de la semana'} que acabó el ${fecha(h.hasta)}`}: ${h.hechas.length} de ${h.deben}`, 10),
+          ];
+        });
+      },
+    },
     ver_resumen: u.oficina && {
       description: 'Los números de cada tienda: por cobrar, cobrado, tirado por caducidad, donado, salvado al rebajar y roto, en euros a coste. Para "cómo va la semana", "cuánto tiramos" o comparar tiendas. No hay datos por empleado.',
       parameters: { properties: { periodo: { type: 'STRING', enum: ['semana', 'anterior', 'mes'], description: 'Esta semana, la semana pasada o este mes' } }, required: ['periodo'] },
@@ -343,7 +430,7 @@ export async function herramientas(db: Db, u: Perfil) {
           items: {
             type: 'OBJECT',
             properties: {
-              tipo: { type: 'STRING', enum: accionesPara({ enTienda, oficina: u.oficina }) },
+              tipo: { type: 'STRING', enum: accionesPara({ enTienda, oficina: u.oficina, controles: u.controles }) },
               producto: T('Clave del producto, para rotura, contar y fecha'),
               lote: T('Para lote, la clave del lote que dio ver_caducidades, como "t3". Para fecha, el lote impreso si se ha leído'),
               cuantas: { type: 'NUMBER', description: 'Para lote y fecha, cuántas quedan, solo si la persona lo ha dicho; 0 si ya no hay' },
@@ -352,6 +439,10 @@ export async function herramientas(db: Db, u: Perfil) {
               descuento: { type: 'NUMBER', description: 'Para lote con rebajar, el % si lo ha dicho' },
               caducidad: T('Para fecha, AAAA-MM-DD, solo si la persona la ha dicho o se ve en su foto'),
               texto: T('Para relevo, la nota con las palabras de la persona'),
+              ...(u.controles && enTienda && {
+                control: T('Para anotar, la clave del control que dio ver_controles, como "c4"'),
+                valor: { type: 'NUMBER', description: 'Para anotar, la temperatura que ha dicho la persona, negativa si es bajo cero. Vacío si no la ha dicho' },
+              }),
               nombre: T('Para una rotura de un producto sin ficha, su nombre'),
               cajas: { type: 'NUMBER', description: 'Para rotura, solo si la persona ha dicho cuántas' },
               motivo: { type: 'STRING', enum: MOTIVOS, description: 'Para rotura. "Merma" es solo lo caducado o pasado' },
@@ -374,6 +465,7 @@ export async function herramientas(db: Db, u: Perfil) {
     fichas,
     productos,
     lotes,
+    controles,
     declaradas: [
       ...activas.map(([name, h]) => {
         const properties = { ...h.parameters?.properties, ...(conTienda || {}) };

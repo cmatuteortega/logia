@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { cantidad, euros, medida, textoAccion } from '../../supabase/functions/_shared/reglas';
+import { controlDe, faltan, reglaTexto, rondaDe, sinMirar, valorTexto } from '../datos/controles';
 import { cajasN, diasTexto, diaTexto, estadoEntrega, hora, esHoy, lineasN, lotesDe, porRevisar, signo, ultimaTexto } from '../datos/logica';
 import type { Accion, Datos, Tono, Turno } from '../datos/tipos';
 import { estadoCaso } from '../screens/Reclamacion';
 import { ESTADO_ROTURA } from '../screens/Rotura';
 import {
-  IconAlbaran, IconCaducidades, IconCantidades, IconCheck, IconChevronRight, IconEscanearBuscar, IconProducto, IconRecepcionar,
-  IconRecepciones, IconReclamacion, IconRelevo, IconRotura,
+  IconAlbaran, IconCaducidades, IconCantidades, IconCheck, IconChevronRight, IconEscanearBuscar, IconLimpieza, IconProducto, IconRecepcionar,
+  IconRecepciones, IconReclamacion, IconRelevo, IconRotura, IconTemperatura,
 } from './icons';
 import { Estado, RADIUS } from './ui';
 
@@ -15,7 +16,7 @@ type Ficha = NonNullable<Turno['fichas']>[number];
 const ICONO: Record<Accion['tipo'], typeof IconRotura> = {
   rotura: IconRotura, contar: IconCantidades, recepcionar: IconRecepcionar, buscar: IconEscanearBuscar,
   cantidades: IconCantidades, caducidades: IconCaducidades, reclamaciones: IconReclamacion, entregas: IconRecepciones,
-  fecha: IconCaducidades, lote: IconCaducidades, relevo: IconRelevo,
+  fecha: IconCaducidades, lote: IconCaducidades, relevo: IconRelevo, anotar: IconTemperatura, controles: IconTemperatura,
 };
 
 const FILA = {
@@ -109,6 +110,19 @@ function vista(f: Ficha, d: Datos): Vista {
       if (!c) return { icono: IconReclamacion, ...nada };
       const [estado, tono] = estadoCaso(c);
       return { icono: IconReclamacion, titulo: c.proveedor, detalle: `${euros(c.importe)} · ${c.numero}`, estado, tono };
+    }
+    case 'control': {
+      const c = d.controles.find((x) => x.id === f.id);
+      if (!c) return { icono: IconTemperatura, ...nada };
+      const falta = rondaDe(d, c.tienda_id).some((t) => t.control.id === c.id && faltan(t));
+      return { icono: c.tipo === 'temperatura' ? IconTemperatura : IconLimpieza, titulo: c.nombre, detalle: reglaTexto(c), estado: falta ? 'Por anotar' : undefined, tono: 'activo' };
+    }
+    case 'registro': {
+      const r = d.registros.find((x) => x.id === f.id);
+      const c = r && controlDe(d, r);
+      if (!r || !c) return { icono: IconTemperatura, ...nada };
+      const abierto = sinMirar(d.registros, r);
+      return { icono: c.tipo === 'temperatura' ? IconTemperatura : IconLimpieza, titulo: c.nombre, detalle: `${valorTexto(c, r)} · ${cuando(r.ocurrido_at)}`, estado: abierto ? 'Por mirar' : r.bien ? undefined : 'Revisado', tono: abierto ? 'alerta' : 'apagado' };
     }
     case 'tarea': {
       const v = lotesDe(d).find((x) => x.clave === f.id || x.tarea?.id === f.id);

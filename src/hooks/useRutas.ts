@@ -8,7 +8,7 @@ export type Ruta =
   | { s: 'landing' | 'chat' | 'charlas' | 'hist' | 'cola' | 'revisar' | 'roturaOrigen' | 'roturaForm' | 'ajustes' | 'historico' | 'equipo' | 'proveedores' }
   /** `tienda`: the one being looked at. */
   | { s: 'controles' | 'controlesAjustes'; tienda: string }
-  | { s: 'registroForm'; control: string; entrega?: string; corrige?: string }
+  | { s: 'registroForm'; control: string; entrega?: string; corrige?: string; /** What Alba understood. */ valor?: number | null; alba?: OrigenAlba }
   | { s: 'descargar'; paquete?: Paquete; tienda: string | null }
   | { s: 'camera'; mode: Extract<CamMode, 'albaran' | 'rotura-ean' | 'rotura-albaran'> }
   | { s: 'lineas' | 'datos' | 'producto' | 'recepcion' | 'registro' | 'rotura' | 'caso'; id: string }

@@ -23,6 +23,7 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
 | The office adds and removes store staff | `supabase/functions/equipo` |
 | The agent: drafts claims, picks the day's tasks | `supabase/functions/agente` |
 | Files to download: PDF, Excel and ZIP | `src/archivos/` |
+| Gaps and failures of the checks, for the app, the PDF and Alba | `supabase/functions/_shared/controles.ts` |
 | Rules shared by app and server | `supabase/functions/_shared/reglas.ts` |
 | Landing and its form | `landing/`, `api/leads.ts` (Vercel) |
 | Supplier's answer to a claim | `landing/responder/`, `api/respuesta.ts` (Vercel), `supabase/functions/respuesta` |
@@ -40,6 +41,8 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
   never writes SQL. To get something done it offers a button that opens the screen already filled
   in, and nothing is saved until the person confirms it there. An answer with a figure that is not
   in the data is sent back once and, if it is still wrong, not shown.
+- **Older apps keep working.** Every request to `alba` says what that app can open (`controles`): buttons
+  it does not know are never sent to it. Do the same when adding a type of `Accion` or of sheet.
 - **Conversations stay on the phone.** The history with Alba is kept in IndexedDB, per person, and
   is not uploaded. It is deleted after 30 days without use unless pinned. In a long one the model
   gets a summary plus the last turns, and a figure said over an hour ago has to be looked up again
@@ -70,12 +73,16 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
 - **Checks of the food safety plan.** The office copies them from its own plan, store by store:
   temperatures with their limits, cleaning and other tasks done or not, by day, week, month or delivery.
   `PLANTILLAS` in `reglas.ts` are only a start, with the limits of RD 1021/2022. Alba does not write the
-  plan, and the AI neither fills in a record nor decides if it is fine: the limit does, in `guardar_registro`.
+  plan, and the AI never saves a record nor decides if it is fine: the limit does, in `guardar_registro`.
+  It can read a thermometer from its photo, which fills in the box and stays with the record; somebody
+  compares it and saves. Alba offers the check already open with the figure the person has said.
 - **A record cannot be tidied up.** What was not written down is worked out (`huecosDe`) and shown, never
   filled in later; a correction goes next to the original and has to say why; a record keeps when it
   happened and when it reached the server; and a failure waits for somebody else in charge to look at it.
-  Changing a check creates another version (`serie`), so old records keep the limit of their day. The app
-  and the PDF work out the gaps with the same function.
+  Changing a check creates another version (`serie`), so old records keep the limit of their day. The app,
+  the PDF and Alba work out the gaps with the same function.
+- **Goods of animal origin need their lot.** When the note does not bring it, the agent asks for a photo of
+  the label on some lines and the delivery points out the rest (`faltaLote`). It never stops a delivery.
 - **Files are made on the phone.** `descarga()` gives the data of one of three packages (inspection,
   accountant, waste) and `src/archivos/` turns it into a file that goes out through Android's share sheet
   or as a browser download. No copy of it is left on a server, and who asked for it goes into `hechos`.
@@ -86,7 +93,7 @@ Supabase. Vercel hosts the marketing landing and the page where suppliers answer
   corrections per 100 lines, by store and week.
 
 Not built yet: sending and chasing claims without a person, reading invoices to find the
-credit note, reading a thermometer from its photo, temperature sensors, and a desktop back office. Settings stay in the app until there is one.
+credit note, temperature sensors, records of their own for a butcher's or a bakery, staff training, and a desktop back office. Settings stay in the app until there is one.
 
 ## Running locally
 
@@ -160,8 +167,7 @@ The version code comes from the commit's date, so a phone refuses an older build
 
 It sells Alba as two things at once: the records a store has to keep and what to do next with them.
 Every law it cites names its article, and it says what Alba does not do (no food safety plan, no
-temperatures, no waste plan). Keep both when changing the copy, and promise only what the app does:
-it still says that Alba keeps no temperatures because the app that does is not out (see `PENDIENTE.md`).
+waste plan, no automatic recorder). Keep both when changing the copy, and promise only what the app does.
 
 `npm run dev:landing`. In production at https://albaai.vercel.app, set as `alias` in `vercel.json`; keep the
 older address there, because suppliers' links already sent use it. Its form saves to the `leads` table through `SUPABASE_URL`

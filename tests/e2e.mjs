@@ -350,10 +350,14 @@ await recorrido(async () => {
   await t.captura('42-dos-fechas');
   await t.boton('Guardar línea');
   await t.boton('Aceptar Mantequilla');
-  await t.page.getByText('Nata').click();
+  await t.ver('1 producto de origen animal sin lote');
+  await t.captura('42-sin-lote');
+  await t.boton('Ponerlo');
+  await t.page.getByLabel('Lote (opcional)').fill('N-3');
   await t.page.getByLabel('Cajas', { exact: true }).fill('4');
   await t.boton('Comprobar');
   await t.ver('3 de 3 líneas');
+  assert.equal(await t.page.getByText('origen animal sin lote').count(), 0);
   await t.boton('Corregir el albarán');
   await t.captura('43-datos-iva');
   await t.atras();

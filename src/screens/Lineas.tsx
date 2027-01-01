@@ -10,7 +10,7 @@ import { useFuente } from '../datos/fuente';
 import { MAX_PAGINAS } from '../datos/lectura';
 import { cadTexto, conIncidencia, estadoLinea } from '../datos/logica';
 import type { Entrega, Linea } from '../datos/tipos';
-import { cantidad, descuadre, euros } from '../../supabase/functions/_shared/reglas';
+import { cantidad, descuadre, euros, faltaLote } from '../../supabase/functions/_shared/reglas';
 
 type Props = {
   entrega: Entrega;
@@ -27,7 +27,7 @@ type Props = {
   onClose: () => void;
 };
 
-const PIDE = { contar: 'Contar', caducidad: 'Foto de la fecha', foto: 'Foto del estado' };
+const PIDE = { contar: 'Contar', caducidad: 'Foto de la etiqueta', foto: 'Foto del estado' };
 
 /** "24 cajas 4 kg", or "24 × 5 kg" when the format does not name the box. */
 const formato = (n: number, unidad: string) => `${cantidad(n)} ${/caja/i.test(unidad) ? (n === 1 ? unidad.replace(/cajas/i, 'caja') : unidad.replace(/caja(?!s)/i, 'cajas')) : `${n === 1 ? 'caja' : 'cajas'}${unidad ? ` · ${unidad}` : ''}`}`;
@@ -67,6 +67,8 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
   const incidencias = lineas.filter(conIncidencia).length;
   const pedidas = lineas.filter((l) => l.peticion);
   const resto = lineas.filter((l) => !l.peticion);
+  // The ones the agent does not ask about, which are only pointed out.
+  const sinLote = lineas.filter((l) => faltaLote(l) && l.peticion?.tipo !== 'caducidad');
   const aceptables = resto.filter((l) => l.contado === null).map((l) => l.id);
 
   const fila = (l: Linea, last: boolean) => {
@@ -193,6 +195,11 @@ export default function Lineas({ entrega, onBack, onToggleFlag, onLinea, onNueva
             </div>
             {pedidas.map((l, i) => fila(l, i === pedidas.length - 1))}
           </div>
+        )}
+        {sinLote.length > 0 && (
+          <Aviso titulo={`${sinLote.length === 1 ? '1 producto' : `${sinLote.length} productos`} de origen animal sin lote`} accion={<LinkButton onClick={() => onLinea(sinLote[0].id)}>Ponerlo</LinkButton>}>
+            {sinLote.slice(0, 3).map((l) => l.nombre).join(', ')}{sinLote.length > 3 && ` y ${sinLote.length - 3} más`}. Con una foto de la etiqueta sabrás qué retirar si hay una alerta.
+          </Aviso>
         )}
         {resto.length > 0 && (
           <div>

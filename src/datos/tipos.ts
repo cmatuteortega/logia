@@ -353,7 +353,7 @@ export type Turno = {
   /** Alba could not answer: shown, but not part of the conversation. */
   fallo?: boolean;
   /** What the answer talks about, to open it. A difference goes by the id of its line. */
-  fichas?: { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea'; id: string; titulo: string }[];
+  fichas?: { tipo: 'entrega' | 'rotura' | 'producto' | 'caso' | 'diferencia' | 'tarea' | 'control' | 'registro'; id: string; titulo: string }[];
   /** Where to do what the person asked for. Nothing is done until they confirm it there. */
   acciones?: Accion[];
   /** Positions of the actions already carried out. */

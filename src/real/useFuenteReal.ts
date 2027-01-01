@@ -176,6 +176,7 @@ export function useFuenteReal(usuario: Usuario): Fuente {
         return { ...r, ean: ean || r.ean };
       },
       leerNumero: async (foto) => leer('numero', { imagen: conFoto(foto) }),
+      leerTermometro: async (foto) => (await leer('termometro', { imagen: conFoto(foto) })).valor,
       leerConteo: (audio, producto) => leer('conteo', { audio, producto }),
       leerRotura: (audio) => leer('rotura', { audio }),
       transcribir: async (audio) => (await leer('dictado', { audio })).texto,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accionesValidas, AJUSTES, cifrasRespaldadas, conEnlace, dentroDeLimite, DESCARGA_DIAS, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, fechaIso, importeAceptado, impuestosValidos, LIMITES, limiteTexto, MARCA_ENLACE, PLANTILLAS, redactarAviso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
+import { accionesValidas, AJUSTES, cifrasRespaldadas, conEnlace, dentroDeLimite, DESCARGA_DIAS, descuadre, eanDeBarras, eanValido, elegirPeticiones, entradaValida, faltaLote, fechaIso, importeAceptado, impuestosValidos, LIMITES, limiteTexto, MARCA_ENLACE, PLANTILLAS, redactarAviso, redactarReclamacion, sugerenciasValidas } from '../supabase/functions/_shared/reglas.ts';
 
 const l = (nombre, importe, x = {}) => ({
   nombre, ean: '', lote: '', caducidad: null, unidad: 'caja', esperado: 1, kilos: null, precio: null, importe, uds_caja: null, fresco: false, confianza: 1, ...x,
@@ -15,6 +15,30 @@ test('el agente pide lo que falló, la fecha de lo fresco y contar algo caro', (
   const historial = [{ clave: 'lima', faltaron: 2, danadas: 0 }, { clave: 'pera', faltaron: 0, danadas: 3 }];
   assert.deepEqual(pide(lineas, historial), [[0, 'contar'], [2, 'caducidad'], [3, 'foto'], [4, 'contar']]);
   assert.match(elegirPeticiones(lineas, historial).get(0).motivo, /faltaron 2/);
+});
+
+test('lo de origen animal sin lote se pide antes que una fecha', () => {
+  const lineas = [l('Lomo', 20, { animal: true }), l('Kiwi', 80, { fresco: true }), l('Queso', 90, { animal: true, lote: 'Q1' }), l('Huevos', 10, { animal: true, caducidad: '2027-01-20' }), l('Salmón', 5, { animal: true, fresco: true })];
+  const p = elegirPeticiones(lineas, []);
+  assert.deepEqual([...p].map(([i, x]) => [i, x.tipo]), [[2, 'contar'], [0, 'caducidad'], [3, 'caducidad']]);
+  assert.match(p.get(0).motivo, /no trae lote ni fecha/);
+  assert.match(p.get(3).motivo, /no trae el lote/);
+  assert.ok(faltaLote({ animal: true, lote: ' ' }) && !faltaLote({ lote: '' }), 'a line from before says nothing about it');
+});
+
+test('una temperatura no pierde el signo, y solo se ofrece la que se ha dicho', () => {
+  const datos = 'Arcón: hasta −18 °C; lo último, −19,5 °C. Lácteos: 4,2 °C. Hielo: −1 °C y 1 °C';
+  for (const t of ['El arcón está a −19,5 °C', 'Marca -19,5 grados', 'Está a 19,5 grados bajo cero', 'Los lácteos, a 4,2 °C', 'Entre −1 °C y 1 °C']) assert.ok(cifrasRespaldadas(t, datos), t);
+  for (const t of ['El arcón está a 19,5 °C', 'Los lácteos, a −4,2 °C', 'Está a 20 °C']) assert.ok(!cifrasRespaldadas(t, datos), t);
+
+  const c = (k) => ({ c1: { id: 'x', nombre: 'Arcón', mide: true }, c2: { id: 'y', nombre: 'Suelos', mide: false } })[k];
+  const de = (a, dicho, u = { enTienda: true, oficina: false, controles: true }) => accionesValidas([{ tipo: 'anotar', ...a }], u, () => undefined, dicho, undefined, c);
+  assert.deepEqual(de({ control: 'c1', valor: -18.5 }, 'el arcón marca 18,5 bajo cero'), [{ tipo: 'anotar', control: 'x', nombre: 'Arcón', valor: -18.5 }]);
+  assert.equal(de({ control: 'c1', valor: -21 }, 'apunta el arcón')[0].valor, null, 'never a figure they did not give');
+  assert.equal(de({ control: 'c2', valor: 3 }, 'suelos, 3')[0].valor, null);
+  assert.deepEqual(de({ control: 'c9' }, ''), []);
+  assert.deepEqual(de({ control: 'c1' }, '', { enTienda: true, oficina: false }), [], 'an app from before would not know how to open it');
+  assert.deepEqual(de({ control: 'c1' }, '', { enTienda: false, oficina: true, controles: true }), []);
 });
 
 test('como mucho cuatro peticiones, sin contar lo que no se lee', () => {

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { accionesValidas, cantidad, costeCaja, importeAceptado, medida, euros, redactarReclamacion, type AccionPedida } from '../../supabase/functions/_shared/reglas';
 import { ErrorLectura, type Fuente } from '../datos/fuente';
 import { caducidades, CASOS_ABIERTOS, contadoDe, danadoDe, derivar, diasTexto, diferencias, estadoRotura, IMPUTA, porRevisar, signo } from '../datos/logica';
+import { controlDe, faltan, porMirar, rondaDe } from '../datos/controles';
 import { hoyIso } from '../datos/dias';
 import type { Charla } from '../datos/charlas';
 import type { Ajustes, Caso, Control, Datos, Entrega, Operacion, Turno, Usuario } from '../datos/tipos';
@@ -53,17 +54,36 @@ function responder(q: string, d: Datos, u: Usuario): Turno {
   const nombrados = d.productos.filter((p) => palabras.some((w) => plano(p.nombre).split(' ').includes(w.replace(/s$/, ''))));
   const con = (turno: Turno, pedidas: AccionPedida[]): Turno => ({
     ...turno,
-    acciones: accionesValidas(pedidas, { enTienda: !!u.tienda_id, oficina: u.oficina }, (id) => {
+    acciones: accionesValidas(pedidas, { enTienda: !!u.tienda_id, oficina: u.oficina, controles: true }, (id) => {
       const p = d.productos.find((x) => x.id === id);
       return p && { id: p.id, nombre: p.nombre, ean: p.eans[0] ?? '' };
     }, q, (id) => {
       const c = caducidades(d).find((x) => x.lote.clave === id);
       return c && { id, nombre: c.lote.nombre };
+    }, (id) => {
+      const c = d.controles.find((x) => x.id === id);
+      return c && { id, nombre: c.nombre, mide: c.tipo === 'temperatura' };
     }),
   });
   const de = (texto: string, fichas: Turno['fichas'] = []): Turno => ({ role: 'ai', text: texto, sample: true, fichas, sugerencias: ['¿Qué me falta por revisar?', '¿Qué caduca pronto?', '¿Qué productos tengo?'].filter((s) => s !== q) });
   const numeros = [...t.matchAll(/\d+/g)].map((m) => Number(m[0]));
   const dicho = numeros[0] ?? (DICHOS.findIndex((w) => w && t.split(/\W+/).includes(w)) + 1 || 1) - 1;
+  if (/temperat|camara|arcon|grados|°|limpi|limpieza|control|appcc/.test(t)) {
+    const ronda = rondaDe(d, TIENDA).filter((x) => x.control.cada === 'dia');
+    const dichos = ronda.filter((x) => plano(x.control.nombre).split(' ').some((w) => w.length > 5 && (palabras as string[]).includes(w)));
+    const grados = t.match(/(-|−|menos )?(\d+(?:[.,]\d+)?)/);
+    if (dichos.length && grados)
+      return con(de('Te lo dejo puesto. Compruébalo con el termómetro y guarda.'), dichos.map(({ control: c }) => ({
+        tipo: 'anotar', control: c.id, valor: Number(grados[2].replace(',', '.')) * (grados[1] || /bajo cero/.test(t) ? -1 : 1),
+      })));
+    const quedan = ronda.filter(faltan);
+    const malos = porMirar(d);
+    return con(
+      de(`${quedan.length ? `Por anotar hoy: ${quedan.map((x) => x.control.nombre).join(', ')}.` : 'Lo de hoy está anotado.'}${malos.length ? ` Hay ${malos.length === 1 ? 'un control' : `${malos.length} controles`} fuera de límite por mirar.` : ''}`,
+        malos.slice(0, 2).map((r) => ({ tipo: 'registro', id: r.id, titulo: controlDe(d, r)?.nombre ?? '' }))),
+      [{ tipo: 'controles' }],
+    );
+  }
   if (/\b(quedan?|rebaj|donar|donal|tirar|tiral|retir)/.test(t)) {
     const suyos = caducidades(d).filter((c) => nombrados.some((p) => p.id === c.lote.producto_id));
     const que = /rebaj/.test(t) ? 'rebajar' : /donar|donal/.test(t) ? 'donar' : /tira|retir/.test(t) ? 'tirar' : undefined;
@@ -171,6 +191,7 @@ export function useFuenteDemo(usuario: Usuario): Fuente {
     leerCodigo: async (_foto, leido) => (leido || (await pausa()), EAN_LEIDO),
     leerEtiqueta: async (_foto, nombre) => (await pausa(), nombre ? etiquetaDe(nombre) : { nombre: 'Granada Mollar 5 kg', ean: '', lote: '', caducidad: null }),
     leerNumero: async () => (await pausa(), { proveedor: 'Frutas Beltrán', numero: 'ALB-2026-12402' }),
+    leerTermometro: async (_foto, antes = 4) => (await pausa(), antes),
     leerConteo: async () => Promise.reject(new ErrorLectura('ilegible')),
     leerRotura: async () => (await pausa(), { producto: 'Tomate pera 6 kg', cajas: 2, motivo: 'Caja aplastada', observaciones: 'Venían debajo del palet' }),
     transcribir: null,

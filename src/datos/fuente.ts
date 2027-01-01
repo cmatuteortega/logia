@@ -54,6 +54,8 @@ export type Fuente = {
   /** `nombre`: the product it should be, for the demo. */
   leerEtiqueta(foto: Blob | null, nombre?: string): Promise<EtiquetaLeida>;
   leerNumero(foto: Blob | null): Promise<{ proveedor: string; numero: string }>;
+  /** Degrees. `antes`: what it said the last time, for the demo. */
+  leerTermometro(foto: Blob | null, antes?: number): Promise<number>;
   leerConteo(audio: Blob, producto: string): Promise<{ contado: number; danado: number }>;
   leerRotura(audio: Blob): Promise<RoturaLeida>;
   /** Null in the demo, which only pretends to listen. */

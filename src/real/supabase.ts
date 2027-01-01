@@ -93,6 +93,7 @@ type Lecturas = {
   rotura: RoturaLeida;
   conteo: { contado: number; danado: number };
   dictado: { texto: string };
+  termometro: { valor: number };
 };
 
 const base64 = (b: Blob) =>
@@ -128,7 +129,7 @@ export async function leer<T extends keyof Lecturas>(
 const paraAlba = (ts: Turno[]) => ts.map(({ role, text, visto, at }) => ({ role, text: [text, visto && `[Manda una foto: ${visto}]`].filter(Boolean).join('\n'), at }));
 
 export async function preguntarAlba(pregunta: string, antes: Turno[], resumen: string, foto?: Blob): Promise<Turno> {
-  const { data, error } = await db.functions.invoke('alba', { body: { pregunta, antes: paraAlba(antes), resumen, imagen: foto && (await base64(foto)) } });
+  const { data, error } = await db.functions.invoke('alba', { body: { pregunta, antes: paraAlba(antes), resumen, imagen: foto && (await base64(foto)), controles: true } });
   if (error) throw fallo(error);
   const r = data as { texto: string } & Pick<Turno, 'fichas' | 'acciones' | 'sugerencias' | 'visto'>;
   return { role: 'ai', text: r.texto, visto: r.visto, fichas: r.fichas, acciones: r.acciones, sugerencias: r.sugerencias };

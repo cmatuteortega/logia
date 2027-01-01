@@ -351,6 +351,9 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     closeAll();
   };
 
+  /** The store whose checks this person opens first. */
+  const tiendaControles = usuario.tienda_id ?? Object.keys(datos.tiendas).find((t) => controlesDe(datos, t).length > 0) ?? Object.keys(datos.tiendas)[0];
+
   const irFicha = (f: NonNullable<Turno['fichas']>[number]) => {
     if (f.tipo === 'entrega') irEntrega(f.id);
     else if (f.tipo === 'diferencia') {
@@ -361,8 +364,12 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
     } else if (f.tipo === 'tarea') {
       if (loteDe(f.id)) ir({ s: 'tarea', id: f.id });
       else flash('Eso ya está resuelto');
+    } else if (f.tipo === 'control') {
+      const c = datos.controles.find((x) => x.id === f.id);
+      if (!c) flash('Ese control todavía no está en este móvil');
+      else ir({ s: 'controles', tienda: c.tienda_id });
     } else {
-      const estan = { rotura: datos.roturas, producto: datos.productos, caso: datos.casos }[f.tipo];
+      const estan = { rotura: datos.roturas, producto: datos.productos, caso: datos.casos, registro: datos.registros }[f.tipo];
       if (estan.some((x) => x.id === f.id)) ir({ s: f.tipo, id: f.id });
       else flash('Eso ya no está en este móvil');
     }
@@ -406,6 +413,14 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
       }
       case 'relevo':
         return enTienda ? ir({ s: 'relevo', texto: a.texto, alba: origen }) : undefined;
+      case 'anotar': {
+        // The office may have changed it since Alba looked.
+        const serie = datos.controles.find((x) => x.id === a.control)?.serie;
+        const c = enTienda && controlesDe(datos, usuario.tienda_id!).find((x) => x.serie === serie);
+        return c ? ir({ s: 'registroForm', control: c.id, valor: a.valor, alba: origen }) : flash('Ese control no está en este móvil');
+      }
+      case 'controles':
+        return tiendaControles ? ir({ s: 'controles', tienda: tiendaControles }) : undefined;
       case 'recepcionar':
         return enTienda ? camara('albaran') : undefined;
       case 'buscar':
@@ -452,8 +467,6 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
   };
   const seccion: Seccion = ruta.s === 'camera' ? (ruta.mode === 'albaran' ? 'recepcionar' : 'roturar') : SECCIONES[ruta.s] ?? null;
 
-  /** The store whose checks this person opens first. */
-  const tiendaControles = usuario.tienda_id ?? Object.keys(datos.tiendas).find((t) => controlesDe(datos, t).length > 0) ?? Object.keys(datos.tiendas)[0];
   const mandaEn = (tienda: string) => usuario.oficina || (!!usuario.encargado && usuario.tienda_id === tienda);
   const controlesCount = (usuario.tienda_id ? rondaDe(datos, usuario.tienda_id).filter((t) => t.control.cada === 'dia' && faltan(t)).length : 0) || porMirar(datos).filter((r) => puedeMirar(usuario, r)).length;
 
@@ -594,10 +607,12 @@ export default function Dock({ onLogout, franja }: { onLogout: (sinEnviar: numbe
             key={`${c.id} ${ruta.corrige ?? ''}`}
             control={c}
             entrega={ruta.entrega ? entregaDe(ruta.entrega) : undefined}
+            inicial={ruta.valor}
             corrige={corrige}
             ultimo={valen(datos.registros.filter((r) => misma.has(r.control_id))).sort((a, b) => a.ocurrido_at.localeCompare(b.ocurrido_at)).at(-1)}
             onBack={volver}
             onSave={(a) => {
+              if (ruta.alba) alba.hecha(ruta.alba);
               const id = crypto.randomUUID();
               void fuente.hacer('guardar_registro', { p: { id, control_id: c.id, entrega_id: ruta.entrega ?? null, corrige: ruta.corrige ?? null, ...a, at: new Date().toISOString() } });
               if (corrige) {

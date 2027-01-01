@@ -1,6 +1,6 @@
 // Reads what a person shows or says: a delivery note, a label or a note about a problem.
 // It only proposes. Nothing is stored here; the person confirms it in the app.
-import { eanValido, fechaIso, impuestosValidos, MOTIVOS, type LineaLeida } from '../_shared/reglas.ts';
+import { eanValido, fechaIso, impuestosValidos, MOTIVOS, temperaturaPosible, type LineaLeida } from '../_shared/reglas.ts';
 import { clienteDe, gemini, json, servir, type Parte } from '../_shared/servidor.ts';
 
 const SISTEMA =
@@ -24,9 +24,9 @@ const ALBARAN = {
         type: 'OBJECT',
         properties: {
           nombre: T, ean: T, lote: T, caducidad: T, unidad: T,
-          cajas: N, kilos: N, precio: N, importe: N, uds_caja: N, fresco: { type: 'BOOLEAN' }, confianza: { type: 'NUMBER' },
+          cajas: N, kilos: N, precio: N, importe: N, uds_caja: N, fresco: { type: 'BOOLEAN' }, animal: { type: 'BOOLEAN' }, confianza: { type: 'NUMBER' },
         },
-        required: ['nombre', 'cajas', 'fresco', 'confianza'],
+        required: ['nombre', 'cajas', 'fresco', 'animal', 'confianza'],
       },
     },
     impuestos: { type: 'ARRAY', items: { type: 'OBJECT', properties: { tipo: N, base: N, cuota: N }, required: ['tipo', 'base', 'cuota'] } },
@@ -41,6 +41,7 @@ const ROTURA = {
   required: ['producto', 'motivo'],
 };
 const NUMERO = { type: 'OBJECT', properties: { proveedor: T, numero: T }, required: ['proveedor', 'numero'] };
+const TERMOMETRO = { type: 'OBJECT', properties: { se_lee: { type: 'BOOLEAN' }, grados: N }, required: ['se_lee'] };
 const DICTADO = { type: 'OBJECT', properties: { texto: T }, required: ['texto'] };
 const CONTEO = {
   type: 'OBJECT',
@@ -91,7 +92,8 @@ servir(async (req) => {
           'Extrae el albarán: proveedor (quien vende), número, fecha y todas las líneas. "cajas" es el número de bultos ' +
           'de la línea; "unidad", el formato ("caja 5 kg"). "kilos" es el peso total de la línea, "precio" el precio ' +
           'unitario e "importe" el total de la línea sin IVA. "uds_caja", las unidades de cada caja si lo pone. "fresco" es ' +
-          'true si es un producto fresco o de caducidad corta (fruta, verdura, carne, pescado, lácteo, pan). "palets", ' +
+          'true si es un producto fresco o de caducidad corta (fruta, verdura, carne, pescado, lácteo, pan). "animal" es true si es carne, embutido, pescado, marisco, huevos, leche, ' +
+          'queso u otro lácteo; false si es vegetal o un plato preparado con ingredientes vegetales. "palets", ' +
           'los palets de la entrega si lo pone. "impuestos", el cuadro de IVA tal como está impreso: tipo en %, base y cuota de cada uno; ' +
           'vacío si no lo trae. "total", el total a pagar con IVA; si no está impreso, no lo calcules. Fechas en DD/MM/AAAA. "confianza" va de 0 a 1 e indica ' +
           'lo seguro que estás de haber leído bien el nombre y las cifras de esa línea.',
@@ -111,6 +113,7 @@ servir(async (req) => {
           importe: num(l.importe),
           uds_caja: num(l.uds_caja) || null,
           fresco: l.fresco === true,
+          animal: l.animal === true,
           // Without a quantity there is nothing to compare: always ask.
           confianza: num(l.cajas) ? Math.min(1, num(l.confianza) ?? 0) : 0,
         }));
@@ -150,6 +153,16 @@ servir(async (req) => {
       const r = await pedir<Record<string, unknown>>('Es un albarán. Lee solo el proveedor (quien vende) y el número de albarán.', NUMERO);
       if (!r || !txt(r.numero)) return ilegible();
       return json(200, { proveedor: txt(r.proveedor), numero: txt(r.numero) });
+    }
+    case 'termometro': {
+      const r = await pedir<Record<string, unknown>>(
+        'Es la pantalla o la aguja de un termómetro de una cámara, un arcón o un alimento. "grados" es la temperatura medida en °C, con un ' +
+          'decimal como mucho y negativa si lleva el signo menos; fíjate bien en si lo lleva. No confundas la temperatura medida con la que tiene puesta como objetivo, ' +
+          'la máxima, la mínima, la hora o la humedad. Si hay varias y no se sabe cuál es, si está en °F o si algún número no se distingue, se_lee=false.',
+        TERMOMETRO,
+      );
+      const g = r?.se_lee === true && typeof r.grados === 'number' && Number.isFinite(r.grados) ? Math.round(r.grados * 10) / 10 : null;
+      return g === null || !temperaturaPosible(g) ? ilegible() : json(200, { valor: g });
     }
     case 'dictado': {
       const r = await pedir<Record<string, unknown>>('Transcribe lo que dice la persona, tal cual. Si no se entiende, deja el texto vacío.', DICTADO);

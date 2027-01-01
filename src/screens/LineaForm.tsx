@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { costeCaja, euros } from '../../supabase/functions/_shared/reglas';
+import { costeCaja, euros, faltaLote } from '../../supabase/functions/_shared/reglas';
 import UI from '../ds';
 import Camera from './Camera';
 import Header from '../components/Header';
@@ -35,7 +35,7 @@ const ESTADO: Record<Etiqueta, [string, string]> = {
 
 const PIDE = {
   contar: 'Cuéntalo',
-  caducidad: 'Foto de la caducidad',
+  caducidad: 'Foto de la etiqueta',
   foto: 'Foto del estado',
 };
 
@@ -60,6 +60,8 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
   const [oyendo, setOyendo] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
+  const sinLote = faltaLote(inicial);
+
   const cambiar = (c: Partial<Linea>) => setL((x) => ({ ...x, ...c }));
   const corregida = (c: Partial<Linea>) => cambiar({ ...c, corregida: !nueva });
   const contar = (contado: number | null) => {
@@ -82,7 +84,7 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
   const diff = visto && l.contado !== null ? l.contado - l.esperado : 0;
   const coste = costeCaja(l);
   const pendiente =
-    peticion?.tipo === 'caducidad' ? !l.caducidad : peticion?.tipo === 'foto' ? !fotos.some((f) => f.tipo === 'incidencia') : false;
+    peticion?.tipo === 'caducidad' ? !l.caducidad || faltaLote(l) : peticion?.tipo === 'foto' ? !fotos.some((f) => f.tipo === 'incidencia') : false;
 
   const conFoto = async (foto: Blob | null) => {
     const tipo = camara!;
@@ -237,6 +239,9 @@ export default function LineaForm({ entrega, linea: inicial, nueva, onBack, onTo
         )}
         {(corregir || peticion?.tipo === 'caducidad' || etiqueta === 'ilegible' || etiqueta === 'sin_conexion') && (
           <Campo label="Caducidad" type="date" value={l.caducidad ?? ''} onChange={(v) => cambiar({ caducidad: v || null })} />
+        )}
+        {(corregir || sinLote || peticion?.tipo === 'caducidad' || etiqueta === 'ilegible' || etiqueta === 'sin_conexion') && (
+          <Campo label="Lote (opcional)" value={l.lote} onChange={(t) => cambiar({ lote: t.slice(0, 40) })} />
         )}
 
         {(l.caducidad || lotes.length > 0) && (

@@ -16,6 +16,8 @@ export type LineaLeida = {
   uds_caja: number | null;
   /** Short-dated goods: fruit, meat, fish, dairy… */
   fresco: boolean;
+  /** Meat, fish, eggs, dairy. Only on the phone that receives it, while it does. */
+  animal?: boolean;
   /** 0 to 1, as reported by the model and lowered when the figures do not add up. */
   confianza: number;
 };
@@ -39,7 +41,7 @@ export type AlbaranLeido = {
 /** How a product of this supplier came the last time it came wrong. */
 export type Fallo = { clave: string; faltaron: number; danadas: number };
 
-/** What the agent asks for on a line, and why. */
+/** What the agent asks for on a line, and why. `caducidad` is a picture of the label, which also has the lot. */
 export type Peticion = { tipo: 'contar' | 'caducidad' | 'foto'; motivo: string };
 
 export const MOTIVOS = ['Caja aplastada', 'Producto dañado', 'Cadena de frío', 'Falta mercancía', 'Merma'];
@@ -84,6 +86,9 @@ const TOPES: Record<Control, { total: number; caras: number; contar: number; fot
   mucho: { total: 8, caras: 3, contar: 4, foto: 2, caducidad: 4 },
 };
 
+/** Of animal origin and nobody knows which lot: the supplier has to give a reference to it. */
+export const faltaLote = (l: Pick<LineaLeida, 'animal' | 'lote'>) => !!l.animal && !l.lote.trim();
+
 export const claveProducto = (l: { ean: string; nombre: string }) => l.ean || l.nombre.toLowerCase();
 
 /** Same formula as `coste_caja` in the database, which is the one that counts. */
@@ -91,8 +96,8 @@ export const costeCaja = (l: { esperado: number; precio: number | null; importe:
   l.importe !== null && l.esperado > 0 ? l.importe / l.esperado : l.precio;
 
 /** What to ask the person for, one thing per line at most. What failed last time goes first,
- *  then some of the dearest lines so that something is always counted, then fresh goods without a
- *  date. Few on purpose, or people stop looking; a doubtful reading is always asked about. */
+ *  then some of the dearest lines so that something is always counted, then what comes without its lot
+ *  or its date. Few on purpose, or people stop looking; a doubtful reading is always asked about. */
 export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[], control: Control = 'normal'): Map<number, Peticion> {
   const pedidas = new Map<number, Peticion>();
   const topes = TOPES[control];
@@ -113,6 +118,7 @@ export function elegirPeticiones(lineas: LineaLeida[], historial: Fallo[], contr
   }
   for (const { i } of claras)
     if (topes.contar - quedan.contar < topes.caras) pedir(i, 'contar', 'De lo más caro de la entrega');
+  for (const { l, i } of claras) if (faltaLote(l)) pedir(i, 'caducidad', l.caducidad ? 'Es de origen animal y el albarán no trae el lote' : 'Es de origen animal y el albarán no trae lote ni fecha');
   for (const { l, i } of claras) if (l.fresco && !l.caducidad) pedir(i, 'caducidad', 'Es fresco y el albarán no trae la fecha');
   lineas.forEach((l, i) => {
     if (dudosa(l)) pedidas.set(i, { tipo: 'contar', motivo: 'No se lee bien en el albarán' });
@@ -273,9 +279,15 @@ const palabras = (t: string) => t.toLowerCase().match(/\p{L}+/gu) ?? [];
 const conocidas = (t: string) =>
   new Set([...cifras(t).flatMap((c) => [c, String(Number(c))]), ...palabras(t).flatMap((w) => DICHOS[w] ?? AMBIGUOS[w] ?? []).map(String)]);
 
+const temperaturas = (t: string) =>
+  [...t.matchAll(/([-−]\s?)?(\d+(?:[.,]\d+)?)\s*(?:[°º]\s?C?|grados)(\s+bajo cero)?/gi)].map((m) => Number(m[2].replace(',', '.')) * (m[1] || m[3] ? -1 : 1));
+
 /** Every figure in the assistant's answer, written or spelled out, has to be in what it was given. */
 export function cifrasRespaldadas(respuesta: string, contexto: string): boolean {
   const si = conocidas(contexto);
+  // A freezer at 18 is not one at −18: the sign of a temperature is part of the figure.
+  const grados = temperaturas(contexto);
+  if (temperaturas(respuesta).some((g) => !grados.includes(g) && grados.includes(-g))) return false;
   return cifras(respuesta).every((c) => si.has(c) || si.has(String(Number(c)))) && palabras(respuesta).every((w) => !DICHOS[w] || si.has(String(DICHOS[w])));
 }
 
@@ -290,7 +302,8 @@ export type Accion =
   | { tipo: 'fecha'; producto_id: string; nombre: string; caducidad: string | null; lote: string; cuantas: number | null; en: Medida | null }
   | { tipo: 'lote'; lote: string; nombre: string; cuantas: number | null; en: Medida | null; que: Que | null; descuento: number | null }
   | { tipo: 'relevo'; texto: string }
-  | { tipo: 'recepcionar' | 'buscar' | 'cantidades' | 'caducidades' | 'reclamaciones' | 'entregas' };
+  | { tipo: 'anotar'; control: string; nombre: string; valor: number | null }
+  | { tipo: 'recepcionar' | 'buscar' | 'cantidades' | 'caducidades' | 'reclamaciones' | 'entregas' | 'controles' };
 
 /** What is done with a lot about to expire. */
 export const QUE = ['rebajar', 'donar', 'tirar', 'nada'] as const;
@@ -300,16 +313,21 @@ export type Que = (typeof QUE)[number];
 export type AccionPedida = {
   tipo?: unknown; producto?: unknown; nombre?: unknown; cajas?: unknown; motivo?: unknown; observaciones?: unknown;
   lote?: unknown; caducidad?: unknown; cuantas?: unknown; en?: unknown; que?: unknown; descuento?: unknown; texto?: unknown;
+  control?: unknown; valor?: unknown;
 };
 export type ProductoVisto = { id: string; nombre: string; ean: string };
 /** `id`: of the line or of the lot, whichever it is. */
 export type LoteVisto = { id: string; nombre: string };
+/** `mide`: there is a figure to write down. */
+export type ControlVisto = { id: string; nombre: string; mide: boolean };
+/** `controles`: their app has the screens for the checks. One from before would break with them. */
+export type QuienPide = { enTienda: boolean; oficina: boolean; controles?: boolean };
 
 const MAX_ACCIONES = 3;
 
 export const ACCIONES_TIENDA = ['rotura', 'contar', 'recepcionar', 'fecha', 'relevo'];
-export const accionesPara = (u: { enTienda: boolean; oficina: boolean }): string[] => [
-  ...(u.enTienda ? ACCIONES_TIENDA : []), 'lote', 'buscar', 'cantidades', 'caducidades', 'entregas', ...(u.oficina ? ['reclamaciones'] : []),
+export const accionesPara = (u: QuienPide): string[] => [
+  ...(u.enTienda ? ACCIONES_TIENDA : []), ...(u.controles ? ['controles', ...(u.enTienda ? ['anotar'] : [])] : []), 'lote', 'buscar', 'cantidades', 'caducidades', 'entregas', ...(u.oficina ? ['reclamaciones'] : []),
 ];
 
 const NINGUNA = /\b(ningun|nada|cero|0|no qued|se acab|agotad|vendid)/i;
@@ -327,10 +345,11 @@ function fechaDicha(iso: string | null, dicho: string): string | null {
  *  conversation: a quantity that is not there is left for them to fill in. */
 export function accionesValidas(
   pedidas: AccionPedida[],
-  u: { enTienda: boolean; oficina: boolean },
+  u: QuienPide,
   producto: (clave: string) => ProductoVisto | undefined,
   dicho: string,
   lote: (clave: string) => LoteVisto | undefined = () => undefined,
+  control: (clave: string) => ControlVisto | undefined = () => undefined,
 ): Accion[] {
   const texto = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '');
   const permitidas = accionesPara(u);
@@ -356,6 +375,10 @@ export function accionesValidas(
       if (l) salida.set(`lote ${l.id}`, {
         tipo, lote: l.id, nombre: l.nombre, cuantas: dicha(a.cuantas), en: medidaDe(a.en), que, descuento: que === 'rebajar' ? dicha(a.descuento) || null : null,
       });
+    } else if (tipo === 'anotar') {
+      const c = control(texto(a.control));
+      const v = typeof a.valor === 'number' && c?.mide && dichas.has(String(Math.abs(a.valor))) && temperaturaPosible(a.valor) ? a.valor : null;
+      if (c) salida.set(`anotar ${c.id}`, { tipo, control: c.id, nombre: c.nombre, valor: v });
     } else if (tipo === 'relevo') {
       // Their own words, never a figure they did not give.
       const t = texto(a.texto);
@@ -394,6 +417,10 @@ export function textoAccion(a: Accion): [string, string] {
       ];
     case 'relevo':
       return ['Dejar una nota de relevo', a.texto];
+    case 'anotar':
+      return ['Anotar el control', [a.nombre, a.valor !== null && grados(a.valor)].filter(Boolean).join(' · ')];
+    case 'controles':
+      return ['Ver los controles', 'Temperaturas, limpieza y lo que falta'];
     case 'recepcionar':
       return ['Recepcionar una entrega', 'Con una foto del albarán'];
     case 'buscar':
@@ -458,6 +485,9 @@ export const ACCIONES_CONTROL = {
   otra: 'Otra cosa',
 } as const;
 export type AccionControl = keyof typeof ACCIONES_CONTROL;
+
+/** What a thermometer of a store can say. Anything else is a slip. */
+export const temperaturaPosible = (n: number) => n >= -80 && n <= 150;
 
 export type Plantilla = Pick<ControlTienda, 'tipo' | 'nombre' | 'minimo' | 'maximo' | 'cada' | 'instrucciones'> & { veces?: number; /** Where the limit comes from, or what to bear in mind. */ nota: string };
 

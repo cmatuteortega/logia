@@ -181,3 +181,45 @@ test('los números de la cadena son solo para la oficina', async () => {
   await mirar(c.marta, 'ver_pendientes');
   assert.ok(!ofrecidas().includes('ver_resumen'));
 });
+
+test('los controles: lo que falta, lo que salió mal y el botón para anotar', async () => {
+  const at = new Date().toISOString();
+  const [frio, suelo, pan] = [randomUUID(), randomUUID(), randomUUID()];
+  const comun = { instrucciones: '', minimo: null, maximo: null, cada: 'dia', veces: 1, dias: [1, 2, 3, 4, 5, 6, 7] };
+  const { error } = await c.ana.rpc('guardar_controles', { p: [
+    { ...comun, id: frio, tienda_id: c.centro, tipo: 'temperatura', nombre: 'Arcón de helados', maximo: -18, veces: 2 },
+    { ...comun, id: suelo, tienda_id: c.centro, tipo: 'hecho', nombre: 'Suelos' },
+    { ...comun, id: pan, tienda_id: c.norte, tipo: 'hecho', nombre: 'Horno' },
+  ] });
+  assert.equal(error, null);
+  const { error: mal } = await c.marta.rpc('guardar_registro', { p: { id: randomUUID(), control_id: frio, valor: -12.5, accion: 'ajustar', nota: 'Puerta abierta', at } });
+  assert.equal(mal, null);
+
+  const con = (x) => ({ pregunta: x, controles: true });
+  const mira = [['ver_controles', {}]];
+  const listo = [['responder', { respuesta: 'Listo' }]];
+  const suyo = (await alba(c.marta, con('¿qué falta por anotar?'), mira, listo)).datos;
+  assert.match(suyo, /CONTROLES: 2\. SIN ANOTAR HOY: 2/);
+  assert.match(suyo, /Arcón de helados \(Hasta −18 °C · 2 veces al día\): hoy faltan 1 de 2; lo último, −12,5 °C, fuera de límite/);
+  assert.match(suyo, /FUERA DE LÍMITE O SIN HACER, DESDE EL .*: 1\n\[r\d+\] Arcón de helados: −12,5 °C, límite hasta −18 °C, .*se hizo: ajustarlo y volver a medir, nota «Puerta abierta», sin revisar/);
+  assert.match(suyo, /HASTA AYER: 0/, 'nothing is missing from before there was a check');
+  assert.ok(!suyo.includes('Horno'));
+  const todas = (await alba(c.ana, con('¿cómo van los controles?'), mira, listo)).datos;
+  assert.ok(todas.includes('Horno') && todas.includes('Arcón de helados'));
+  assert.ok(!tiposDeAccion().includes('anotar') && tiposDeAccion().includes('controles'), 'the office looks, the store writes down');
+
+  const pendientes = (await alba(c.marta, con('¿qué toca?'), [['ver_pendientes', {}]], listo)).datos;
+  assert.match(pendientes, /CONTROLES DE HOY SIN ANOTAR: 2/);
+  assert.match(pendientes, /CONTROLES FUERA DE LÍMITE QUE NADIE HA REVISADO: 1/);
+
+  const clave = (d) => d.match(/\[(c\d+)\] Arcón/)[1];
+  const r = await alba(c.marta, con('el arcón de helados marca 19 bajo cero'), mira, [['responder', (d) => ({
+    respuesta: 'Compruébalo y guarda.', fichas: [clave(d)], acciones: [{ tipo: 'anotar', control: clave(d), valor: -19 }],
+  })]]);
+  assert.deepEqual(r.acciones, [{ tipo: 'anotar', control: frio, nombre: 'Arcón de helados', valor: -19 }]);
+  assert.deepEqual(r.fichas, [{ tipo: 'control', id: frio, titulo: 'Arcón de helados' }]);
+  assert.match((await alba(c.marta, con('¿cómo está el arcón?'), mira, [['responder', { respuesta: 'Está a 12,5 °C' }]])).texto, /^No quiero darte una cifra equivocada/, 'without its sign it is another temperature');
+
+  const antes = await alba(c.marta, '¿qué falta?', [['ver_pendientes', {}]], listo);
+  assert.ok(!ofrecidas().includes('ver_controles') && !tiposDeAccion().includes('controles') && !/CONTROLES/.test(antes.datos), 'a phone with the app from before does not get what it cannot open');
+});

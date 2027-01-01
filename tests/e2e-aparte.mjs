@@ -183,6 +183,16 @@ await recorrido(async () => {
   await hasta(async () => (await deCentro('registros')).length === 2, 'los controles anotados sin cobertura');
   const [malo] = (await deCentro('registros', '*, fotos(tipo)')).filter((r) => !r.bien);
   assert.deepEqual([Number(malo.valor), malo.accion, malo.fotos], [9.5, 'mover', [{ tipo: 'control' }]]);
+  await m.boton(/^Congelados/);
+  await m.boton('Leer el termómetro con una foto');
+  await m.foto();
+  await m.ver('Leído de la foto');
+  assert.equal(await m.page.getByLabel('Temperatura').inputValue(), '19,4');
+  await m.ver('Dentro del límite');
+  await m.captura('39-termometro');
+  assert.equal((await deCentro('registros')).length, 2, 'a reading is not a record until somebody saves it');
+  await m.boton('Guardar', { exact: true });
+  await hasta(async () => (await deCentro('registros', '*, fotos(tipo)')).some((r) => Number(r.valor) === -19.4 && r.fotos.length === 1), 'la temperatura leída de la foto');
   assert.equal(await m.page.getByRole('button', { name: 'Descargar' }).count(), 0, 'staff do not download');
   paso('la oficina pone los controles y la tienda los anota sin cobertura');
 
